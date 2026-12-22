@@ -35,8 +35,7 @@ let world: World,
   endWait = 0,
   over = false,
   last = 0,
-  slow = 0,
-  auto: Quality = 'high',
+  shown = '',
   lastInput: Input = NO_INPUT,
   forced: Input | null = null,
   back: () => void = () => home();
@@ -84,7 +83,8 @@ async function boot() {
 }
 function applySettings() {
   const q = save.set.quality;
-  stage.setQuality(q === 'auto' ? auto : q);
+  if (q !== shown) stage.setQuality(q);
+  shown = q;
   stage.reducedMotion = save.set.calm;
   ctl.invertY = save.set.invertY;
   sound.level(save.set.volume, save.set.mute);
@@ -929,19 +929,13 @@ function frame(now: number) {
       });
       sound.update(game);
     }
-    if (save.set.quality === 'auto') {
-      slow = slow * 0.985 + dt * 0.015;
-      if (game.t > 6 && slow > 0.029 && auto !== 'low') {
-        auto = auto === 'high' ? 'medium' : 'low';
-        slow = 0.016;
-        stage.setQuality(auto);
-      }
-    }
+    stage.pace(raw * 1000);
   } else if (state === 'menu' && !over) {
     spin += dt;
     stage.hero = HERO + Math.sin(spin * 0.09) * 0.24;
     stage.draw(game, dt, 'chase', false);
     stage.hero = null;
+    stage.pace(raw * 1000);
   } else ctl.read(dt);
   if (state !== 'fly' && state !== 'pause') ctl.read(dt);
 }

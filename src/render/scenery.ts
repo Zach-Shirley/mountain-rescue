@@ -3,17 +3,19 @@ import { HALF, LAKE, SITES } from '../sim/layout.ts';
 import { hypot2, rng } from '../sim/math.ts';
 import type { World } from '../sim/world.ts';
 import { Builder, mat } from './geo.ts';
-import { U, dress } from './shared.ts';
+import { dress } from './shared.ts';
 
-function conifer(near: boolean): THREE.BufferGeometry {
+/** `tiny` is for trees past `TINY` metres, about a dozen pixels tall. */
+const TINY = 1000;
+function conifer(near: boolean, tiny = false): THREE.BufferGeometry {
   const b = new Builder(),
-    layers = near ? 8 : 3,
-    seg = near ? 10 : 6;
+    layers = near ? 8 : tiny ? 2 : 3,
+    seg = near ? 10 : tiny ? 5 : 6;
   if (near) b.rod(0, 0, 0, 0, 0.3, 0, 0.026, '#3b2c20', 0.018, 5);
   for (let i = 0; i < layers; i++) {
     const t = i / layers,
-      y0 = near ? 0.08 + t * 0.78 : 0.07 + t * 0.72,
-      hgt = near ? 0.24 * (1 - t * 0.35) : 0.42 - t * 0.03,
+      y0 = near ? 0.08 + t * 0.78 : 0.07 + t * (tiny ? 0.64 : 0.72),
+      hgt = near ? 0.24 * (1 - t * 0.35) : (tiny ? 0.56 : 0.42) - t * 0.03,
       r = near ? 0.17 * (1 - t * 0.85) + 0.01 : 0.155 * (1 - t * 0.8);
     const g = new THREE.ConeGeometry(r, hgt, seg, 1, true);
     g.rotateY(i * 1.1);
@@ -166,10 +168,14 @@ export class Forest {
   private hero!: THREE.Mesh;
   private uHero = { value: new THREE.Vector4(0, 0, 0, 0) };
   private at = new THREE.Vector3(1e9, 0, 0);
+  /** Every tree near enough for branches; only those in view are drawn. */ private close: number[] = [];
+  private view = new THREE.Frustum();
+  private viewM = new THREE.Matrix4();
+  private ball = new THREE.Sphere();
   private lastR = -1;
   private vari!: Float32Array;
   private w: World;
-  private chunks: { x: number; y: number; z: number; near: THREE.Mesh; far: THREE.Mesh }[] = [];
+  private chunks: { x: number; y: number; z: number; near: THREE.Mesh; far: THREE.Mesh; tiny: THREE.Mesh }[] = [];
   constructor(w: World) {
     this.w = w;
     this.vari = new Float32Array(w.treeCount * 2);
@@ -223,6 +229,7 @@ export class Forest {
       );
     const gN = conifer(true),
       gF = conifer(false),
+      gT = conifer(false, true),
       mN = mk('near'),
       mF = mk('far'),
       r = rng(5);
@@ -255,8 +262,9 @@ export class Forest {
         return o;
       };
       const n = mesh(gN, mN),
-        f = mesh(gF, mF);
-      this.chunks.push({ x: cx, y: cy, z: cz, near: n, far: f });
+        f = mesh(gF, mF),
+        t = mesh(gT, mF);
+      this.chunks.push({ x: cx, y: cy, z: cz, near: n, far: f, tiny: t });
     }
     const hq = new THREE.InstancedBufferGeometry(),
       hg = spruce();
@@ -281,30 +289,48 @@ export class Forest {
     this.at.copy(p);
     this.lastR = this.heroR;
     const w = this.w,
-      g = this.hero.geometry as THREE.InstancedBufferGeometry,
-      a = g.attributes.aTree as THREE.InstancedBufferAttribute,
-      v = g.attributes.aVar as THREE.InstancedBufferAttribute;
+      L = this.close;
     let R = p.y - w.terrain.height(p.x, p.z) > this.heroR * 1.6 ? 0 : this.heroR,
       n = 0;
     for (let tries = 0; tries < 6 && R > 0; tries++) {
       n = 0;
       w.forTrees(p.x, p.z, R, (i) => {
-        if (n < HERO_MAX) {
-          a.setXYZW(n, w.treeX[i], w.treeY[i], w.treeZ[i], w.treeH[i]);
-          v.setXY(n, this.vari[i * 2], this.vari[i * 2 + 1]);
-        }
-        n++;
+        L[n++] = i;
       });
       if (n <= HERO_MAX) break;
       R *= 0.82;
     }
-    g.instanceCount = Math.min(n, HERO_MAX);
-    this.hero.visible = R > 0 && n > 0;
-    a.needsUpdate = v.needsUpdate = true;
+    L.length = R > 0 ? Math.min(n, HERO_MAX) : 0;
     this.uHero.value.set(p.x, p.z, R, 0);
   }
-  update(p: THREE.Vector3) {
+  private pick(cam: THREE.Camera) {
+    const w = this.w,
+      g = this.hero.geometry as THREE.InstancedBufferGeometry,
+      a = g.attributes.aTree as THREE.InstancedBufferAttribute,
+      v = g.attributes.aVar as THREE.InstancedBufferAttribute,
+      b = this.ball;
+    this.view.setFromProjectionMatrix(this.viewM.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    let n = 0;
+    for (const i of this.close) {
+      const h = w.treeH[i];
+      b.center.set(w.treeX[i], w.treeY[i] + h * 0.5, w.treeZ[i]);
+      b.radius = h * 0.62 + 1;
+      if (!this.view.intersectsSphere(b)) continue;
+      a.setXYZW(n, w.treeX[i], w.treeY[i], w.treeZ[i], h);
+      v.setXY(n++, this.vari[i * 2], this.vari[i * 2 + 1]);
+    }
+    g.instanceCount = n;
+    this.hero.visible = n > 0;
+    for (const q of [a, v]) {
+      q.clearUpdateRanges();
+      q.addUpdateRange(0, n * q.itemSize);
+      q.needsUpdate = n > 0;
+    }
+  }
+  update(cam: THREE.Camera) {
+    const p = cam.position;
     this.near(p);
+    this.pick(cam);
     for (const c of this.chunks) {
       const h = TREE_CHUNK / 2,
         d = Math.hypot(
@@ -314,12 +340,56 @@ export class Forest {
         ),
         near = d < this.nearD * 0.7;
       c.near.visible = near;
-      c.far.visible = !near && d < this.far;
+      c.far.visible = !near && d < Math.min(this.far, TINY);
+      c.tiny.visible = d >= TINY && d < this.far;
     }
   }
 }
 
-export function makeBuildings(w: World): { group: THREE.Group; cabins: THREE.Group[] } {
+/** Triangles smaller than this many square metres are trim: frames, sills, posts. They are left out past `TRIM_FAR` metres, where they cover less than a pixel or so. */
+const TRIM = 0.4,
+  TRIM_FAR = 420,
+  AREA = 256;
+/** Cuts one big mesh into pieces by area, so only the pieces in view are drawn. `big` keeps only the larger triangles. */
+function byArea(g: THREE.BufferGeometry, big = false, size = AREA): Map<number, THREE.BufferGeometry> {
+  const P = g.attributes.position.array,
+    cells = new Map<number, number[]>();
+  for (let t = 0; t < P.length; t += 9) {
+    if (big) {
+      const ax = P[t + 3] - P[t],
+        ay = P[t + 4] - P[t + 1],
+        az = P[t + 5] - P[t + 2],
+        bx = P[t + 6] - P[t],
+        by = P[t + 7] - P[t + 1],
+        bz = P[t + 8] - P[t + 2];
+      if (Math.hypot(ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx) < TRIM * 2) continue;
+    }
+    const x = Math.floor((P[t] + P[t + 3] + P[t + 6]) / 3 / size),
+      z = Math.floor((P[t + 2] + P[t + 5] + P[t + 8]) / 3 / size),
+      k = x * 4096 + z;
+    let l = cells.get(k);
+    if (!l) cells.set(k, (l = []));
+    l.push(t / 3);
+  }
+  const out = new Map<number, THREE.BufferGeometry>();
+  for (const [k, l] of cells) {
+    const o = new THREE.BufferGeometry();
+    for (const [n, q] of Object.entries(g.attributes)) {
+      const s = q.itemSize,
+        src = q.array,
+        a = new Float32Array(l.length * 3 * s);
+      l.forEach((v, i) => {
+        for (let j = 0; j < 3 * s; j++) a[i * 3 * s + j] = src[v * s + j];
+      });
+      o.setAttribute(n, new THREE.BufferAttribute(a, s));
+    }
+    o.computeBoundingSphere();
+    out.set(k, o);
+  }
+  return out;
+}
+
+export function makeBuildings(w: World): { group: THREE.Group; cabins: THREE.Group[]; update: (p: THREE.Vector3) => void } {
   const group = new THREE.Group(),
     b = new Builder(),
     glow = new Builder();
@@ -822,10 +892,19 @@ export function makeBuildings(w: World): { group: THREE.Group; cabins: THREE.Gro
       'build',
     ),
   );
-  m.castShadow = true;
-  m.receiveShadow = true;
-  m.frustumCulled = false;
-  group.add(m);
+  const pieces: { s: THREE.Sphere; near: THREE.Mesh; far?: THREE.Mesh }[] = [],
+    plain = byArea(m.geometry, true);
+  for (const [k, g] of byArea(m.geometry)) {
+    const piece = (h?: THREE.BufferGeometry) => {
+      if (!h) return;
+      const q = new THREE.Mesh(h, m.material);
+      q.castShadow = q.receiveShadow = true;
+      q.matrixAutoUpdate = false;
+      group.add(q);
+      return q;
+    };
+    pieces.push({ s: g.boundingSphere!, near: piece(g)!, far: piece(plain.get(k)) });
+  }
   const gm = new THREE.Mesh(
     glow.build(),
     dress(
@@ -841,8 +920,11 @@ export function makeBuildings(w: World): { group: THREE.Group; cabins: THREE.Gro
       'glow',
     ),
   );
-  gm.frustumCulled = false;
-  group.add(gm);
+  for (const g of byArea(gm.geometry, false, AREA * 4).values()) {
+    const q = new THREE.Mesh(g, gm.material);
+    q.matrixAutoUpdate = false;
+    group.add(q);
+  }
   // Lift cable and cabins
   const cable = new Builder();
   for (const q of w.wires) cable.rod(q.a.x, q.a.y, q.a.z, q.b.x, q.b.y, q.b.z, 0.09, '#1c1d20', 0.09, 5);
@@ -866,8 +948,14 @@ export function makeBuildings(w: World): { group: THREE.Group; cabins: THREE.Gro
     group.add(o);
     return o;
   });
-  void U;
-  return { group, cabins };
+  const update = (p: THREE.Vector3) => {
+    for (const q of pieces) {
+      const near = q.s.center.distanceTo(p) - q.s.radius < TRIM_FAR;
+      q.near.visible = near;
+      if (q.far) q.far.visible = !near;
+    }
+  };
+  return { group, cabins, update };
 }
 export function boat(b: Builder, x: number, y: number, z: number, a: number, c: string) {
   const s = new THREE.Shape();

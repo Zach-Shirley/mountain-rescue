@@ -24,6 +24,7 @@ export class Stage {
   private terrain: TerrainView;
   private forest: Forest;
   private cabins: THREE.Group[];
+  private village: (p: THREE.Vector3) => void;
   private sun = new THREE.DirectionalLight('#fff', 3);
   private hemi = new THREE.HemisphereLight('#fff', '#444', 1);
   private shade = shadeTexture();
@@ -53,6 +54,27 @@ export class Stage {
   private shakeT = 0;
   private gone = false;
   private quality: Quality = 'high';
+  /** Auto: starts from the graphics chip's name, then `pace` moves the picture size to hold the frame rate. */ private auto = false;
+  private px = 2.6e6;
+  private top = 2.6e6;
+  private roof = 1e9;
+  private lap: number[] = [];
+  private skip = 60;
+  private good = 0;
+  private frame: THREE.WebGLRenderTarget | null = null;
+  private samples = 4;
+  private copyCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  private copy = new THREE.Mesh(
+    new THREE.PlaneGeometry(2, 2),
+    new THREE.ShaderMaterial({
+      uniforms: { t: { value: null } },
+      vertexShader: 'varying vec2 u; void main() { u = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+      fragmentShader: 'varying vec2 u; uniform sampler2D t; void main() { gl_FragColor = vec4(texture2D(t, u).rgb, 1.0); }',
+      depthTest: false,
+      depthWrite: false,
+      toneMapped: false,
+    }),
+  );
   private wreck = 0;
   private rise = 0.45;
   reducedMotion = false;
@@ -62,13 +84,13 @@ export class Stage {
   private moodAt = -9;
   constructor(canvas: HTMLCanvasElement, world: World) {
     this.world = world;
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     const r = this.renderer;
     r.toneMapping = THREE.ACESFilmicToneMapping;
     r.toneMappingExposure = 0.92;
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFShadowMap;
-    r.info.autoReset = true;
+    r.info.autoReset = false;
     U.uNoise.value = noiseTexture();
     U.uShade.value = this.shade;
     this.scene.fog = new THREE.FogExp2('#fff', 0.0001);
@@ -76,6 +98,7 @@ export class Stage {
     this.forest = new Forest(world);
     const b = makeBuildings(world);
     this.cabins = b.cabins;
+    this.village = b.update;
     this.scene.add(this.terrain.group, this.forest.group, b.group, makeWater(world.terrain, this.terrain.heightTex), makeSky());
     const s = this.sun;
     s.castShadow = true;
@@ -114,10 +137,30 @@ export class Stage {
     this.ring.visible = false;
     this.scene.add(this.ring);
   }
-  setQuality(q: Quality) {
+  /** What the graphics chip's name says about its speed. */
+  private chip(): 'small' | 'big' | 'none' | 'unknown' {
+    const gl = this.renderer.getContext(),
+      e = gl.getExtension('WEBGL_debug_renderer_info'),
+      n = String(gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+    if (/swiftshader|llvmpipe|basic render/i.test(n)) return 'none';
+    if (/nvidia|geforce|rtx|radeon rx|\barc\b/i.test(n)) return 'big';
+    return /intel|uhd|iris|radeon(\(tm\))? (vega \d+ )?graphics|mali|adreno/i.test(n) ? 'small' : 'unknown';
+  }
+  setQuality(set: Quality | 'auto') {
+    const chip = set === 'auto' ? this.chip() : 'unknown',
+      weak = chip === 'none' || (set === 'auto' && matchMedia('(pointer: coarse)').matches),
+      q: Quality = set === 'auto' ? (weak ? 'low' : 'high') : set;
+    this.auto = set === 'auto';
     this.quality = q;
+    this.top = q === 'high' ? 2.6e6 : q === 'medium' ? 1.5e6 : 0.8e6;
+    this.px = chip === 'small' && !weak ? 1.25e6 : this.top;
+    this.roof = 1e9;
+    this.good = 0;
+    this.skip = 60;
+    this.lap.length = 0;
+    this.samples = chip === 'small' || q === 'low' ? 2 : 4;
     this.dpr = q === 'high' ? 1.5 : q === 'medium' ? 1 : 0.75;
-    this.terrain.detail = q === 'high' ? 1.25 : q === 'medium' ? 0.95 : 0.7;
+    this.terrain.detail = q === 'high' ? (chip === 'small' ? 1 : 1.25) : q === 'medium' ? 0.95 : 0.7;
     this.forest.far = q === 'high' ? 2700 : q === 'medium' ? 1800 : 1000;
     this.forest.nearD = q === 'high' ? 340 : q === 'medium' ? 200 : 90;
     this.forest.heroR = q === 'high' ? 150 : q === 'medium' ? 95 : 45;
@@ -133,13 +176,66 @@ export class Stage {
   resize() {
     const w = innerWidth,
       h = innerHeight,
-      cap = this.quality === 'high' ? 2.6e6 : this.quality === 'medium' ? 1.5e6 : 0.8e6;
+      cap = this.px;
     let d = Math.min(this.dpr * (w * h < 5e5 ? 1.35 : 1), devicePixelRatio || 1);
     if (w * h * d * d > cap) d = Math.sqrt(cap / (w * h));
     this.renderer.setPixelRatio(d);
     this.renderer.setSize(w, h, false);
+    const c = this.renderer.domElement;
+    if (this.frame && this.frame.samples !== this.samples) {
+      this.frame.dispose();
+      this.frame = null;
+    }
+    if (this.frame) this.frame.setSize(c.width, c.height);
+    else {
+      const f = new THREE.WebGLRenderTarget(c.width, c.height, {
+        samples: this.samples,
+        colorSpace: THREE.SRGBColorSpace,
+        internalFormat: 'RGBA8',
+        resolveDepthBuffer: false,
+      });
+      // three.js then finishes colours in each material, exactly as when drawing straight to the screen
+      (f as unknown as { isXRRenderTarget: boolean }).isXRRenderTarget = true;
+      this.frame = f;
+      this.copy.material.uniforms.t.value = f.texture;
+    }
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+  }
+
+  /**
+   * Called with the real time of every frame. Holds about 40 frames a second or better by changing the picture size a little
+   * at a time. Only Auto makes it larger again, and never back to a size that was too slow.
+   */
+  pace(ms: number) {
+    if (!this.auto || ms > 250) return;
+    if (this.skip > 0) {
+      this.skip--;
+      return;
+    }
+    const L = this.lap;
+    L.push(ms);
+    if (L.length < 48) return;
+    L.sort((a, b) => a - b);
+    let m = 0;
+    for (let i = 0; i < 43; i++) m += L[i] / 43; // the slowest few are hitches, not the pace
+    L.length = 0;
+    const full = innerWidth * innerHeight * Math.min(this.dpr, devicePixelRatio || 1) ** 2,
+      top = Math.min(this.top, full),
+      now = Math.min(this.px, full),
+      low = Math.min(top, Math.max(4e5, Math.min(full, 2.1e6) * 0.36)),
+      set = (px: number) => {
+        this.px = px;
+        this.skip = 12;
+        this.good = 0;
+        this.resize();
+      };
+    if (m > 23.5 && now > low * 1.02) {
+      this.roof = now * 0.97;
+      set(Math.max(low, now * Math.max(0.74, 22 / m)));
+    } else if (m < 17.6 && now < Math.min(top, this.roof) * 0.98) {
+      if (++this.good > 7) set(Math.min(now * 1.15, top, this.roof));
+    } else this.good = 0;
   }
 
   load(g: Game) {
@@ -421,7 +517,8 @@ export class Stage {
     this.moveCamera(g, dt, cam, agl, goal);
     this.camera.updateMatrixWorld();
     this.terrain.update(this.camera);
-    this.forest.update(this.camera.position);
+    this.forest.update(this.camera);
+    this.village(this.camera.position);
     const size = clamp(38 + agl * 0.9, 42, 190),
       sc = this.sun.shadow.camera;
     if (Math.abs(sc.right - size) > 3) {
@@ -436,7 +533,12 @@ export class Stage {
       gz = h.p.z - (S.z / low) * Math.min(agl, 90) * 0.5;
     this.sun.target.position.set(Math.round(gx / texel) * texel, h.p.y - Math.min(agl, 90) * 0.5, Math.round(gz / texel) * texel);
     this.sun.position.copy(this.sun.target.position).addScaledVector(S, 420);
-    this.renderer.render(this.scene, this.camera);
+    const r = this.renderer;
+    r.info.reset();
+    r.setRenderTarget(this.frame);
+    r.render(this.scene, this.camera);
+    r.setRenderTarget(null);
+    r.render(this.copy, this.copyCam);
     return { goal };
   }
 

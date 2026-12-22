@@ -146,11 +146,12 @@ export class Pilot {
       if (digital) { const band = near || g.winch.len > 3 ? 0.55 : Math.max(0.8, Math.abs(wf) * 0.06); o.pitch = wf - vf > band && wf > 0.3 ? 1 : wf - vf < -band && wf < -0.3 ? -1 : 0; o.roll = wr - vr > band && wr > 0.3 ? 1 : wr - vr < -band && wr < -0.3 ? -1 : 0; if (vf > 14) o.roll = 0; }
       else { o.pitch = inv(wf, wf > 0 ? top : Math.min(top, 14)); o.roll = vf > 11 ? 0 : inv(wr, Math.min(top, 13)); }
     } else {
-      const k = near || g.winch.len > 3 ? 0.5 : 1, gx = 0.75, af = clamp((wf - vf) * gx, -3.6, 3.6) + A.drag * vf * Math.abs(vf), ar = clamp((wr - vr) * gx, -3, 3);
+      const k = near || g.winch.len > 3 ? 0.5 : 1, look = digital ? (this.hands === 'sloppy' ? 0.55 : 0.2) : 0, ef = wf - vf - G * Math.tan(h.tf) * look, er = wr - vr - G * Math.tan(h.tr) * look, gx = 0.75, af = clamp(ef * gx, -3.6, 3.6) + A.drag * vf * Math.abs(vf), ar = clamp(er * gx, -3, 3);
       const lf = clamp(Math.atan(af / G), -0.42, 0.42), lr = clamp(Math.atan(ar / G), -0.35, 0.35);
       if (h.mode === 'standard') { o.pitch = clamp(lf / (A.tilt * 1.15 * k), -1, 1); o.roll = clamp(lr / (A.tilt * 1.1 * k), -1, 1); }
       else { o.pitch = clamp((lf - h.tf) * 2.6 - h.wf * 0.4 + h.tf * 0.1, -1, 1); o.roll = clamp((lr - h.tr) * 2.6 - h.wr * 0.4 + h.tr * 0.1, -1, 1); }
-      if (digital) { o.pitch = Math.abs(o.pitch) > 0.3 ? Math.sign(o.pitch) : 0; o.roll = Math.abs(o.roll) > 0.3 ? Math.sign(o.roll) : 0; }
+      if (digital) { // lets go once the drift is small: standard mode settles by itself
+        const calm = h.mode === 'standard' && this.hands === 'sloppy' ? Math.max(1.3, Math.abs(wf) * 0.08) : 0; o.pitch = Math.abs(o.pitch) > 0.3 && Math.abs(ef) > calm ? Math.sign(o.pitch) : 0; o.roll = Math.abs(o.roll) > 0.3 && Math.abs(er) > calm ? Math.sign(o.roll) : 0; }
     }
     if (face !== null) { const e = wrapAngle(face - h.yaw - (digital ? h.wy * 0.42 : 0)); o.yaw = digital ? (Math.abs(e) > 0.12 ? Math.sign(e) : 0) : clamp(e * 1.6, -1, 1); }
     if (h.mode === 'manual') { const e = clamp(vy - h.v.y, -3, 3), m = massOf(h), want = h.thrust > 0 ? h.coll * (m * (G + e * 0.8) - g.winch.pull.y) / (h.thrust * Math.cos(h.tf) * Math.cos(h.tr)) : 1; o.climb = clamp((clamp(want, 0.1, 1) - h.coll) * 7, -1, 1); if (h.grounded) o.climb = vy > 0 ? 1 : -1; if (digital) o.climb = Math.abs(o.climb) > 0.3 ? Math.sign(o.climb) : 0; }

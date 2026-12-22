@@ -75,9 +75,10 @@ export function stepHeli(h: Heli, inp: Input, wind: V3, world: World, pull: V3, 
     wantF = Math.atan((clamp(ef * soft, -brake, lim) + h.ix + df) / G);
     wantR = Math.atan((clamp(er * soft, -lim, lim) + h.iz + dr + h.wy * vf * fast) / G);
   } else if (h.mode === 'standard') {
-    // Stick sets the lean. Letting go levels the aircraft, but it keeps drifting until you stop it.
+    // Stick sets the lean. Letting go levels off and leans gently against the drift, so it stops in the end but slowly.
     const k = precise || cableOut > 3 ? 0.5 : 1;
     wantF = inp.pitch * A.tilt * 1.15 * k; wantR = inp.roll * A.tilt * 1.1 * k;
+    const rest = 1 - Math.min(1, Math.max(Math.abs(inp.pitch), Math.abs(inp.roll)) * 5), slow = 1 - smooth(16, 30, Math.abs(vf)); wantF += Math.atan(clamp(-vf * 0.3, -1.3, 1.3) / G) * rest * slow; wantR += Math.atan(clamp(-vr * 0.3, -1.3, 1.3) / G) * rest;
   } else {
     // Stick changes the lean and it stays there, with only a light tendency to level out.
     const rate = precise ? 0.45 : 0.95;

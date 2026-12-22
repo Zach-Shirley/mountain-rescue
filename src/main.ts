@@ -894,7 +894,7 @@ function frame(now: number) {
     return;
   }
   const raw = (now - last) / 1000;
-  if (raw < 1 / 63) return;
+  if (raw < 0.0125) return; // fast screens get every second frame; a 60 Hz frame that comes a little early still counts
   last = now;
   const dt = Math.min(raw, 0.1);
   if (state === 'lost') return;

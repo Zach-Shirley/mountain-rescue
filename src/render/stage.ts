@@ -230,9 +230,9 @@ export class Stage {
         this.good = 0;
         this.resize();
       };
-    if (m > 23.5 && now > low * 1.02) {
+    if (m > 22 && now > low * 1.02) {
       this.roof = now * 0.97;
-      set(Math.max(low, now * Math.max(0.74, 22 / m)));
+      set(Math.max(low, now * Math.max(0.74, 20.5 / m)));
     } else if (m < 17.6 && now < Math.min(top, this.roof) * 0.98) {
       if (++this.good > 7) set(Math.min(now * 1.15, top, this.roof));
     } else this.good = 0;

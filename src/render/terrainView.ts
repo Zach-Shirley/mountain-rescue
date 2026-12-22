@@ -84,7 +84,7 @@ vec2 side = abs(tN.x) > abs(tN.z) ? vW.zy : vW.xy; vec4 r1 = texture2D(uNoise, s
 float steep = smoothstep(0.83, 0.66, tFlat + (n2.r - 0.5) * 0.22);
 vec3 grass = mix(vec3(0.085, 0.125, 0.036), vec3(0.19, 0.185, 0.07), smoothstep(0.35, 0.7, n1.r + (n2.r - 0.5) * 0.5)); grass = mix(grass, vec3(0.16, 0.13, 0.075), smoothstep(640.0, 940.0, vW.y + n1.g * 160.0) * 0.8); grass *= 0.8 + 0.4 * mix(0.5, n3.r, mid) + 0.25 * (n4.r - 0.5) * close;
 vec3 wood = vec3(0.034, 0.052, 0.024) * (0.75 + n2.g * 0.6 + (n3.r - 0.5) * 0.5 * close); grass = mix(grass, wood, smoothstep(0.25, 0.7, cover.r));
-float strata = sin(vW.y * 0.21 + n1.r * 9.0 + r1.r * 3.0) * 0.5 + 0.5; vec3 rock = mix(vec3(0.115, 0.108, 0.108), vec3(0.265, 0.245, 0.225), r1.g * 0.7 + strata * 0.3); rock *= 0.62 + 0.62 * mix(0.5, r2.g, mid) + 0.2 * (n4.g - 0.5) * close; rock = mix(rock, rock * vec3(1.12, 0.96, 0.82), smoothstep(0.5, 0.8, n1.g));
+float strata = sin(vW.y * 0.21 + n1.r * 9.0 + r1.r * 3.0) * 0.5 + 0.5; vec3 rock = mix(vec3(0.115, 0.108, 0.108), vec3(0.265, 0.245, 0.225), r1.g * 0.82 + strata * 0.18); rock *= 0.62 + 0.62 * mix(0.5, r2.g, mid) + 0.2 * (n4.g - 0.5) * close; rock = mix(rock, rock * vec3(1.12, 0.96, 0.82), smoothstep(0.5, 0.8, n1.g));
 vec3 scree = vec3(0.2, 0.187, 0.172) * (0.7 + 0.5 * n3.g + 0.3 * (n4.g - 0.5) * close);
 vec3 ground = mix(grass, scree, smoothstep(0.93, 0.8, tFlat) * smoothstep(620.0, 860.0, vW.y + n1.r * 120.0)); ground = mix(ground, rock, steep);
 ground = mix(ground, vec3(0.2, 0.19, 0.17) * (0.7 + 0.5 * n3.r), cover.b * 0.75);

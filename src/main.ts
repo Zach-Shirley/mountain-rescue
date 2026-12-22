@@ -60,7 +60,7 @@ function modal(html: string) { const s = el('div', 'screen modal'), b = el('div'
 function page(title: string, b: () => void, right = '') { state = 'menu'; ctl.playing = false; back = b; const s = el('div', 'screen page'), d = el('div'), h = el('div', 'bar0', `<h2>${title}</h2>`), r = el('div'); r.innerHTML = right; h.append(r, btn('Back', b)); d.append(h); s.append(d); show(s); return d; }
 const focusFirst = () => (screen?.querySelector('button.main') as HTMLElement | null)?.focus({ preventScroll: true });
 function menuMode() { hud.root.classList.add('off'); topBar.style.display = 'none'; touchBox.classList.remove('on'); sound.run(false); }
-const TOUR: MissionDef = { ...MISSIONS[0], id: 'tour', people: [], radio: [], weather: { ...MISSIONS[0].weather, hour: 17.9, cloud: [2300, 2300] } };
+const TOUR: MissionDef = { ...MISSIONS[0], id: 'tour', people: [], radio: [], weather: { ...MISSIONS[0].weather, hour: 16.2, cloud: [2300, 2300] } };
 function home() {
   menuMode(); state = 'menu'; demo = null; shift = null; free = false; ctl.playing = false; back = home; if (game.mission !== 'tour') { setGame(TOUR, { craft: save.craft }); game.endless = true; }
   const n = MISSIONS.findIndex(m => !save.best[m.id]), next = MISSIONS[n < 0 ? MISSIONS.length - 1 : n], s = el('div', 'screen home', `<h1>Mountain<br>Rescue</h1><p>Find them, hold the hover, bring them home.</p>`), v = el('nav');

@@ -95,9 +95,9 @@ export function setMood(w: Weather): Mood {
   const mix = (k: 1 | 2 | 3 | 4) => C(a[k]).lerp(C(b[k]), t); const night = h < 6 ? 1 - smooth(5, 6, h) : smooth(19.4, 20.4, h);
   const az = ((h - 12) / 12) * Math.PI * 1.05 + Math.PI, el = night > 0.5 ? 0.72 : 0.07 + 0.78 * Math.max(0, Math.sin(((h - 5.8) / 13.8) * Math.PI)); const az2 = night > 0.5 ? 2.3 : az;
   // The sun is in the south at noon; south is +z here
-  U.uSun.value.set(-Math.sin(az2) * -Math.cos(el) * -1, Math.sin(el), -Math.cos(az2) * Math.cos(el)).normalize();
+  U.uSun.value.set(Math.sin(az2) * Math.cos(el), Math.sin(el), -Math.cos(az2) * Math.cos(el)).normalize();
   const over = clamp(Math.max(1 - (w.cloud - 900) / 1100, w.snow * 0.9, w.rain * 0.9), 0, 1), g = C(night > 0.5 ? '#141b27' : '#aeb7c1').multiplyScalar(night > 0.5 ? 1 : lerp(0.5, 1, b[5] / 4));
   U.uOvercast.value = over; U.uHorizon.value.copy(mix(1).lerp(g, over * 0.8)); U.uZenith.value.copy(mix(2).lerp(g.clone().multiplyScalar(0.75), over * 0.85)); U.uGlow.value.copy(mix(3)).multiplyScalar((1 - over * 0.85) * (night > 0.5 ? 0.3 : 0.7)); U.uSunCol.value.copy(mix(4)).lerp(C('#dfe6ee'), over * 0.6);
-  U.uHaze.value = 1.15 / w.haze; U.uCloud.value = w.cloud; U.uNight.value = night; U.uLowFog.value = h > 5 && h < 9 ? 0.5 : 0.12; U.uSnowLine.value = 1010 - w.snow * 330; U.uWind.value.set(w.wx, w.wz);
+  U.uHaze.value = 1.15 / w.haze; U.uCloud.value = w.cloud; U.uNight.value = night; U.uLowFog.value = h > 5 && h < 9 ? 0.2 : 0.05; U.uSnowLine.value = 1010 - w.snow * 330; U.uWind.value.set(w.wx, w.wz);
   return { sun: lerp(a[5], b[5], t) * (1 - over * 0.72), sky: lerp(a[6], b[6], t) * (1 + over * 0.35), night };
 }

@@ -4,49 +4,346 @@ import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import { chromium, type Page } from 'playwright';
 import { preview } from 'vite';
-const live = process.env.URL, srv = live ? null : await preview({ preview: { port: 5319, strictPort: true }, logLevel: 'silent' }), url = live ?? 'http://localhost:5319/', parts = process.argv.slice(2).length ? process.argv.slice(2) : ['keys', 'menus', 'touch']; mkdirSync('shots', { recursive: true });
-const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const live = process.env.URL,
+  srv = live ? null : await preview({ preview: { port: 5319, strictPort: true }, logLevel: 'silent' }),
+  url = live ?? 'http://localhost:5319/',
+  parts = process.argv.slice(2).length ? process.argv.slice(2) : ['keys', 'menus', 'touch'];
+mkdirSync('shots', { recursive: true });
+const b = await chromium.launch({
+  channel: 'chrome',
+  headless: true,
+  args: ['--mute-audio', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'],
+});
 type W = { __mr: any; pad: any };
-const st = (p: Page) => p.evaluate(() => (window as unknown as W).__mr.state as string), until = (p: Page, s: string, ms = 20000) => p.waitForFunction(q => (window as unknown as W).__mr?.state === q, s, { timeout: ms });
-async function open(o: Parameters<typeof b.newContext>[0] = {}, save?: unknown) { const c = await b.newContext({ viewport: { width: 1280, height: 720 }, ...o }), p = await c.newPage(), errs: string[] = []; p.on('console', m => { if (m.type() === 'error') errs.push(m.text().slice(0, 300)); }); p.on('pageerror', e => errs.push(e.message)); if (save) await p.addInitScript(s => { if (!localStorage.getItem('mountain-rescue:save')) localStorage.setItem('mountain-rescue:save', s); }, JSON.stringify(save)); await p.goto(url); await until(p, 'menu', 60000); return { c, p, errs }; }
+const st = (p: Page) => p.evaluate(() => (window as unknown as W).__mr.state as string),
+  until = (p: Page, s: string, ms = 20000) =>
+    p.waitForFunction((q) => (window as unknown as W).__mr?.state === q, s, { timeout: ms });
+async function open(o: Parameters<typeof b.newContext>[0] = {}, save?: unknown) {
+  const c = await b.newContext({ viewport: { width: 1280, height: 720 }, ...o }),
+    p = await c.newPage(),
+    errs: string[] = [];
+  p.on('console', (m) => {
+    if (m.type() === 'error') errs.push(m.text().slice(0, 300));
+  });
+  p.on('pageerror', (e) => errs.push(e.message));
+  if (save)
+    await p.addInitScript((s) => {
+      if (!localStorage.getItem('mountain-rescue:save')) localStorage.setItem('mountain-rescue:save', s);
+    }, JSON.stringify(save));
+  await p.goto(url);
+  await until(p, 'menu', 60000);
+  return { c, p, errs };
+}
 const tap = (p: Page, t: string) => p.getByRole('button', { name: t }).first().click();
-const full = { v: 1, best: Object.fromEntries('ankle bog dinghy cablecar ledge supply night whiteout fell woods fire avalanche crevasse transfer longnight'.split(' ').map(i => [i, { stars: 2, time: 400, care: 90, gentle: true, swift: false }])) };
+const full = {
+  v: 1,
+  best: Object.fromEntries(
+    'ankle bog dinghy cablecar ledge supply night whiteout fell woods fire avalanche crevasse transfer longnight'
+      .split(' ')
+      .map((i) => [i, { stars: 2, time: 400, care: 90, gentle: true, swift: false }]),
+  ),
+};
 
 const T: Record<string, () => Promise<string>> = {
-  async keys() { // first mission from a fresh save, flown only with real key presses
-    const { c, p, errs } = await open(); await p.keyboard.press('Enter'); await until(p, 'fly'); const map: [string, string, string][] = [['pitch', 'w', 's'], ['roll', 'd', 'a'], ['yaw', 'e', 'q'], ['climb', ' ', 'Shift'], ['winch', 'r', 'f']], held = new Set<string>(), t0 = Date.now(); let tip = '', tips: string[] = [];
-    while ((await st(p)) === 'fly' && Date.now() - t0 < 230000) { const w = await p.evaluate(() => (window as unknown as W).__mr.want()); for (const [k, up, dn] of map) for (const [key, on] of [[up, w[k] > 0.3], [dn, w[k] < -0.3]] as [string, boolean][]) if (on !== held.has(key)) { await (on ? p.keyboard.down(key) : p.keyboard.up(key)); if (on) held.add(key); else held.delete(key); } const q = (await p.locator('.tip').textContent()) ?? ''; if (q && q !== tip) { tip = q; tips.push(q); } await p.waitForTimeout(40); }
-    assert.equal(await st(p), 'end'); await p.screenshot({ path: 'shots/t-result.png' }); const txt = await p.locator('.modal').innerText(); assert.match(txt, /Everyone is safe/); await p.reload(); await until(p, 'menu', 60000); const s = await p.evaluate(() => JSON.parse(localStorage.getItem('mountain-rescue:save')!)); assert.ok(s.best.ankle.stars >= 1); await tap(p, 'Missions'); assert.equal(await p.locator('.card:not([disabled])').count(), 2); assert.deepEqual(errs, []); await c.close(); return `first mission flown with keys in ${((Date.now() - t0) / 1000).toFixed(0)}s, ${s.best.ankle.stars} stars kept after reload, mission 2 unlocked\n   hints seen: ${tips.join(' | ')}`;
+  async keys() {
+    // first mission from a fresh save, flown only with real key presses
+    const { c, p, errs } = await open();
+    await p.keyboard.press('Enter');
+    await until(p, 'fly');
+    const map: [string, string, string][] = [
+        ['pitch', 'w', 's'],
+        ['roll', 'd', 'a'],
+        ['yaw', 'e', 'q'],
+        ['climb', ' ', 'Shift'],
+        ['winch', 'r', 'f'],
+      ],
+      held = new Set<string>(),
+      t0 = Date.now();
+    let tip = '',
+      tips: string[] = [];
+    while ((await st(p)) === 'fly' && Date.now() - t0 < 230000) {
+      const w = await p.evaluate(() => (window as unknown as W).__mr.want());
+      for (const [k, up, dn] of map)
+        for (const [key, on] of [
+          [up, w[k] > 0.3],
+          [dn, w[k] < -0.3],
+        ] as [string, boolean][])
+          if (on !== held.has(key)) {
+            await (on ? p.keyboard.down(key) : p.keyboard.up(key));
+            if (on) held.add(key);
+            else held.delete(key);
+          }
+      const q = (await p.locator('.tip').textContent()) ?? '';
+      if (q && q !== tip) {
+        tip = q;
+        tips.push(q);
+      }
+      await p.waitForTimeout(40);
+    }
+    assert.equal(await st(p), 'end');
+    await p.screenshot({ path: 'shots/t-result.png' });
+    const txt = await p.locator('.modal').innerText();
+    assert.match(txt, /Everyone is safe/);
+    await p.reload();
+    await until(p, 'menu', 60000);
+    const s = await p.evaluate(() => JSON.parse(localStorage.getItem('mountain-rescue:save')!));
+    assert.ok(s.best.ankle.stars >= 1);
+    await tap(p, 'Missions');
+    assert.equal(await p.locator('.card:not([disabled])').count(), 2);
+    assert.deepEqual(errs, []);
+    await c.close();
+    return `first mission flown with keys in ${((Date.now() - t0) / 1000).toFixed(0)}s, ${s.best.ankle.stars} stars kept after reload, mission 2 unlocked\n   hints seen: ${tips.join(' | ')}`;
   },
   async menus() {
-    const { c, p, errs } = await open({}, full), ev = <R>(f: (m: any) => R) => p.evaluate(`(${f})(window.__mr)`) as Promise<R>, notes: string[] = [];
+    const { c, p, errs } = await open({}, full),
+      ev = <R>(f: (m: any) => R) => p.evaluate(`(${f})(window.__mr)`) as Promise<R>,
+      notes: string[] = [];
     // Checkpoint: pick Lena up, get a snapshot, crash, go back
-    await tap(p, 'Missions'); await p.locator('.card').nth(2).click(); await p.screenshot({ path: 'shots/t-brief.png' }); await tap(p, 'Take off'); await until(p, 'fly'); await ev(m => m.advance(125, 'keys')); assert.equal(await ev(m => m.game.people[0].state), 'aboard'); const saved = await ev(m => m.game.t); await ev(m => { m.game.heli.hull = 0; m.game.heli.dead = 'You hit the ground.'; }); await until(p, 'end'); await p.screenshot({ path: 'shots/t-crash.png' }); await tap(p, 'Back to checkpoint'); await until(p, 'fly'); assert.equal(await ev(m => m.game.people[0].state), 'aboard'); assert.ok((await ev(m => m.game.t)) <= saved && !(await ev(m => m.game.heli.dead))); notes.push('checkpoint');
+    await tap(p, 'Missions');
+    await p.locator('.card').nth(2).click();
+    await p.screenshot({ path: 'shots/t-brief.png' });
+    await tap(p, 'Take off');
+    await until(p, 'fly');
+    await ev((m) => m.advance(125, 'keys'));
+    assert.equal(await ev((m) => m.game.people[0].state), 'aboard');
+    const saved = await ev((m) => m.game.t);
+    await ev((m) => {
+      m.game.heli.hull = 0;
+      m.game.heli.dead = 'You hit the ground.';
+    });
+    await until(p, 'end');
+    await p.screenshot({ path: 'shots/t-crash.png' });
+    await tap(p, 'Back to checkpoint');
+    await until(p, 'fly');
+    assert.equal(await ev((m) => m.game.people[0].state), 'aboard');
+    assert.ok((await ev((m) => m.game.t)) <= saved && !(await ev((m) => m.game.heli.dead)));
+    notes.push('checkpoint');
     // Pause really stops time; restart; settings from the pause menu
-    await p.keyboard.press('p'); await until(p, 'pause'); const t1 = await ev(m => m.game.t); await p.waitForTimeout(500); assert.equal(await ev(m => m.game.t), t1); await p.screenshot({ path: 'shots/t-pause.png' }); await tap(p, 'Settings'); await p.locator('select').first().selectOption('standard'); await p.screenshot({ path: 'shots/t-settings.png' }); await tap(p, 'Back'); await until(p, 'pause'); assert.equal(await ev(m => m.game.heli.mode), 'standard'); await tap(p, 'Restart mission'); await until(p, 'fly'); assert.ok((await ev(m => m.game.t)) < 1); notes.push('pause, settings, restart');
+    await p.keyboard.press('p');
+    await until(p, 'pause');
+    const t1 = await ev((m) => m.game.t);
+    await p.waitForTimeout(500);
+    assert.equal(await ev((m) => m.game.t), t1);
+    await p.screenshot({ path: 'shots/t-pause.png' });
+    await tap(p, 'Settings');
+    await p.locator('select').first().selectOption('standard');
+    await p.screenshot({ path: 'shots/t-settings.png' });
+    await tap(p, 'Back');
+    await until(p, 'pause');
+    assert.equal(await ev((m) => m.game.heli.mode), 'standard');
+    await tap(p, 'Restart mission');
+    await until(p, 'fly');
+    assert.ok((await ev((m) => m.game.t)) < 1);
+    notes.push('pause, settings, restart');
     // Mute, camera, map
-    await p.keyboard.press('m'); assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('mountain-rescue:save')!).set.mute), true); for (let i = 0; i < 4; i++) { await p.keyboard.press('c'); await p.waitForTimeout(120); } await p.keyboard.down('Tab'); await p.waitForTimeout(400); assert.ok(await p.locator('.map.on').isVisible()); await p.screenshot({ path: 'shots/t-map.png' }); await p.keyboard.up('Tab'); notes.push('mute, views, map');
+    await p.keyboard.press('m');
+    assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('mountain-rescue:save')!).set.mute), true);
+    for (let i = 0; i < 4; i++) {
+      await p.keyboard.press('c');
+      await p.waitForTimeout(120);
+    }
+    await p.keyboard.down('Tab');
+    await p.waitForTimeout(400);
+    assert.ok(await p.locator('.map.on').isVisible());
+    await p.screenshot({ path: 'shots/t-map.png' });
+    await p.keyboard.up('Tab');
+    notes.push('mute, views, map');
     // Lost graphics context
-    await ev(m => { m.x = m.stage.renderer.getContext().getExtension('WEBGL_lose_context'); m.x.loseContext(); }); await until(p, 'lost'); const t2 = await ev(m => m.game.t); await p.waitForTimeout(400); await ev(m => m.x.restoreContext()); await p.waitForFunction(() => !(document.querySelector('.modal button.main') as HTMLButtonElement).disabled); await tap(p, 'Resume'); await until(p, 'fly'); await p.waitForFunction(t => (window as unknown as W).__mr.game.t > t + 1, t2, { timeout: 25000 }); await p.screenshot({ path: 'shots/t-context.png' }); notes.push('graphics loss and return');
+    await ev((m) => {
+      m.x = m.stage.renderer.getContext().getExtension('WEBGL_lose_context');
+      m.x.loseContext();
+    });
+    await until(p, 'lost');
+    const t2 = await ev((m) => m.game.t);
+    await p.waitForTimeout(400);
+    await ev((m) => m.x.restoreContext());
+    await p.waitForFunction(() => !(document.querySelector('.modal button.main') as HTMLButtonElement).disabled);
+    await tap(p, 'Resume');
+    await until(p, 'fly');
+    await p.waitForFunction((t) => (window as unknown as W).__mr.game.t > t + 1, t2, { timeout: 25000 });
+    await p.screenshot({ path: 'shots/t-context.png' });
+    notes.push('graphics loss and return');
     // Hidden tab pauses
-    await p.evaluate(() => { Object.defineProperty(document, 'hidden', { value: true, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }); assert.equal(await st(p), 'pause'); await p.evaluate(() => { Object.defineProperty(document, 'hidden', { value: false, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }); await tap(p, 'Leave'); await until(p, 'menu'); notes.push('hidden tab pauses');
+    await p.evaluate(() => {
+      Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    assert.equal(await st(p), 'pause');
+    await p.evaluate(() => {
+      Object.defineProperty(document, 'hidden', { value: false, configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await tap(p, 'Leave');
+    await until(p, 'menu');
+    notes.push('hidden tab pauses');
     // Free flight, call-outs, the test pilot
-    await tap(p, 'Free flight'); await tap(p, 'Night'); await tap(p, 'Snow'); await p.screenshot({ path: 'shots/t-free.png' }); await tap(p, 'Take off'); await until(p, 'fly'); await p.waitForTimeout(800); assert.equal(await ev(m => m.game.weather.snow > 0.5 && m.game.weather.hour > 20), true); await p.keyboard.press('Escape'); await tap(p, 'Leave');
-    await tap(p, 'Call-outs'); await tap(p, 'Take off'); await until(p, 'fly'); await ev(m => m.advance(200, 'keys')); await p.waitForTimeout(500); assert.ok((await ev(m => m.shift.calls)) >= 1); await p.screenshot({ path: 'shots/t-shift.png' }); await p.keyboard.press('Escape'); await tap(p, 'End shift'); await until(p, 'end'); await tap(p, 'Menu');
-    await tap(p, 'Missions'); await p.locator('.card').first().click(); await tap(p, 'Watch the test pilot'); await until(p, 'fly'); await ev(m => m.advance(130)); await until(p, 'end', 30000); assert.match(await p.locator('.modal').innerText(), /how it is done/); assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('mountain-rescue:save')!).best.ankle.time), 400); notes.push('free flight, call-outs, test pilot gives no stars'); await tap(p, 'Menu');
+    await tap(p, 'Free flight');
+    await tap(p, 'Night');
+    await tap(p, 'Snow');
+    await p.screenshot({ path: 'shots/t-free.png' });
+    await tap(p, 'Take off');
+    await until(p, 'fly');
+    await p.waitForTimeout(800);
+    assert.equal(await ev((m) => m.game.weather.snow > 0.5 && m.game.weather.hour > 20), true);
+    await p.keyboard.press('Escape');
+    await tap(p, 'Leave');
+    await tap(p, 'Call-outs');
+    await tap(p, 'Take off');
+    await until(p, 'fly');
+    await ev((m) => m.advance(200, 'keys'));
+    await p.waitForTimeout(500);
+    assert.ok((await ev((m) => m.shift.calls)) >= 1);
+    await p.screenshot({ path: 'shots/t-shift.png' });
+    await p.keyboard.press('Escape');
+    await tap(p, 'End shift');
+    await until(p, 'end');
+    await tap(p, 'Menu');
+    await tap(p, 'Missions');
+    await p.locator('.card').first().click();
+    await tap(p, 'Watch the test pilot');
+    await until(p, 'fly');
+    await ev((m) => m.advance(130));
+    await until(p, 'end', 30000);
+    assert.match(await p.locator('.modal').innerText(), /how it is done/);
+    assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('mountain-rescue:save')!).best.ankle.time), 400);
+    notes.push('free flight, call-outs, test pilot gives no stars');
+    await tap(p, 'Menu');
     // A standard gamepad
-    await p.evaluate(() => { const w = window as unknown as W; w.pad = { connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) }; navigator.getGamepads = () => [w.pad]; }); const press = async (i: number) => { await p.evaluate(k => { (window as unknown as W).pad.buttons[k] = { pressed: true, value: 1 }; }, i); await p.waitForTimeout(150); await p.evaluate(k => { (window as unknown as W).pad.buttons[k] = { pressed: false, value: 0 }; }, i); await p.waitForTimeout(150); };
-    await press(13); await press(12); await press(0); await p.waitForTimeout(300); if ((await st(p)) === 'menu') await press(0); await until(p, 'fly'); await p.evaluate(() => { (window as unknown as W).pad.axes = [0.5, -1, 0.4, -1]; (window as unknown as W).pad.buttons[7] = { pressed: true, value: 1 }; }); await p.waitForTimeout(400); const i = await ev(m => m.input); assert.ok(i.pitch > 0.9 && i.climb > 0.9 && i.roll > 0.3 && i.yaw > 0.2 && i.winch < -0.9, JSON.stringify(i)); assert.match((await p.locator('.tip').textContent()) ?? 'Right stick', /stick|^$/i); await p.evaluate(() => { (window as unknown as W).pad.axes = [0, 0, 0, 0]; (window as unknown as W).pad.buttons[7] = { pressed: false, value: 0 }; }); await press(9); assert.equal(await st(p), 'pause'); notes.push('gamepad menus and flight');
-    assert.deepEqual(errs.filter(e => !/CONTEXT_LOST|context lost/i.test(e)), []); await c.close(); return notes.join('; ');
+    await p.evaluate(() => {
+      const w = window as unknown as W;
+      w.pad = {
+        connected: true,
+        mapping: 'standard',
+        axes: [0, 0, 0, 0],
+        buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })),
+      };
+      navigator.getGamepads = () => [w.pad];
+    });
+    const press = async (i: number) => {
+      await p.evaluate((k) => {
+        (window as unknown as W).pad.buttons[k] = { pressed: true, value: 1 };
+      }, i);
+      await p.waitForTimeout(150);
+      await p.evaluate((k) => {
+        (window as unknown as W).pad.buttons[k] = { pressed: false, value: 0 };
+      }, i);
+      await p.waitForTimeout(150);
+    };
+    await press(13);
+    await press(12);
+    await press(0);
+    await p.waitForTimeout(300);
+    if ((await st(p)) === 'menu') await press(0);
+    await until(p, 'fly');
+    await p.evaluate(() => {
+      (window as unknown as W).pad.axes = [0.5, -1, 0.4, -1];
+      (window as unknown as W).pad.buttons[7] = { pressed: true, value: 1 };
+    });
+    await p.waitForTimeout(400);
+    const i = await ev((m) => m.input);
+    assert.ok(i.pitch > 0.9 && i.climb > 0.9 && i.roll > 0.3 && i.yaw > 0.2 && i.winch < -0.9, JSON.stringify(i));
+    assert.match((await p.locator('.tip').textContent()) ?? 'Right stick', /stick|^$/i);
+    await p.evaluate(() => {
+      (window as unknown as W).pad.axes = [0, 0, 0, 0];
+      (window as unknown as W).pad.buttons[7] = { pressed: false, value: 0 };
+    });
+    await press(9);
+    assert.equal(await st(p), 'pause');
+    notes.push('gamepad menus and flight');
+    assert.deepEqual(
+      errs.filter((e) => !/CONTEXT_LOST|context lost/i.test(e)),
+      [],
+    );
+    await c.close();
+    return notes.join('; ');
   },
   async touch() {
-    const out: string[] = []; for (const [name, width, height] of [['tall', 375, 812], ['wide', 812, 375]] as const) {
-      const { c, p, errs } = await open({ viewport: { width, height }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }, name === 'wide' ? full : undefined); await p.screenshot({ path: `shots/t-${name}-home.png` }); const over = () => p.evaluate(() => document.documentElement.scrollWidth > innerWidth || [...document.querySelectorAll('.screen button')].some(e => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.left < -1 || r.right > innerWidth + 1); })); assert.equal(await over(), false);
-      if (name === 'wide') { await p.getByRole('button', { name: 'Missions' }).tap(); await p.waitForTimeout(250); assert.equal(await over(), false); await p.locator('.card').nth(1).tap(); await p.waitForTimeout(250); assert.equal(await over(), false); await p.screenshot({ path: 'shots/t-wide-brief.png' }); await p.getByRole('button', { name: 'Take off' }).tap(); } else await p.locator('button.main').tap();
-      await until(p, 'fly'); await p.waitForTimeout(300); const cdp = await c.newCDPSession(p), R = { x: width * 0.8, y: height * 0.8 }, L = { x: width * 0.2, y: height * 0.8 }; await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ ...R, id: 1 }, { ...L, id: 2 }] }); await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: R.x, y: R.y - 60, id: 1 }, { x: L.x, y: L.y - 40, id: 2 }] }); await p.waitForTimeout(3500); const s = await p.evaluate(() => { const m = (window as unknown as W).__mr; return { a: m.game.heli.grounded, i: m.input }; }); assert.ok(!s.a && s.i.climb > 0.9 && s.i.pitch > 0.6, JSON.stringify(s)); await p.screenshot({ path: `shots/t-${name}-fly.png` }); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-      if (name === 'wide') { await p.evaluate(() => (window as unknown as W).__mr.advance(55, 'keys')); await p.waitForTimeout(1800); await p.screenshot({ path: 'shots/t-wide-winch.png' }); } else { await p.evaluate(() => (window as unknown as W).__mr.start('bog')); await p.evaluate(() => (window as unknown as W).__mr.advance(66, 'keys')); await p.waitForTimeout(1800); await p.screenshot({ path: 'shots/t-tall-winch.png' }); }
-      assert.deepEqual(errs, []); out.push(`${width}x${height}`); await c.close(); } return `both thumbs work and nothing overflows at ${out.join(' and ')}`;
+    const out: string[] = [];
+    for (const [name, width, height] of [
+      ['tall', 375, 812],
+      ['wide', 812, 375],
+    ] as const) {
+      const { c, p, errs } = await open(
+        { viewport: { width, height }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 },
+        name === 'wide' ? full : undefined,
+      );
+      await p.screenshot({ path: `shots/t-${name}-home.png` });
+      const over = () =>
+        p.evaluate(
+          () =>
+            document.documentElement.scrollWidth > innerWidth ||
+            [...document.querySelectorAll('.screen button')].some((e) => {
+              const r = e.getBoundingClientRect();
+              return r.width > 0 && (r.left < -1 || r.right > innerWidth + 1);
+            }),
+        );
+      assert.equal(await over(), false);
+      if (name === 'wide') {
+        await p.getByRole('button', { name: 'Missions' }).tap();
+        await p.waitForTimeout(250);
+        assert.equal(await over(), false);
+        await p.locator('.card').nth(1).tap();
+        await p.waitForTimeout(250);
+        assert.equal(await over(), false);
+        await p.screenshot({ path: 'shots/t-wide-brief.png' });
+        await p.getByRole('button', { name: 'Take off' }).tap();
+      } else await p.locator('button.main').tap();
+      await until(p, 'fly');
+      await p.waitForTimeout(300);
+      const cdp = await c.newCDPSession(p),
+        R = { x: width * 0.8, y: height * 0.8 },
+        L = { x: width * 0.2, y: height * 0.8 };
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchStart',
+        touchPoints: [
+          { ...R, id: 1 },
+          { ...L, id: 2 },
+        ],
+      });
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: [
+          { x: R.x, y: R.y - 60, id: 1 },
+          { x: L.x, y: L.y - 40, id: 2 },
+        ],
+      });
+      await p.waitForTimeout(3500);
+      const s = await p.evaluate(() => {
+        const m = (window as unknown as W).__mr;
+        return { a: m.game.heli.grounded, i: m.input };
+      });
+      assert.ok(!s.a && s.i.climb > 0.9 && s.i.pitch > 0.6, JSON.stringify(s));
+      await p.screenshot({ path: `shots/t-${name}-fly.png` });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      if (name === 'wide') {
+        await p.evaluate(() => (window as unknown as W).__mr.advance(55, 'keys'));
+        await p.waitForTimeout(1800);
+        await p.screenshot({ path: 'shots/t-wide-winch.png' });
+      } else {
+        await p.evaluate(() => (window as unknown as W).__mr.start('bog'));
+        await p.evaluate(() => (window as unknown as W).__mr.advance(66, 'keys'));
+        await p.waitForTimeout(1800);
+        await p.screenshot({ path: 'shots/t-tall-winch.png' });
+      }
+      assert.deepEqual(errs, []);
+      out.push(`${width}x${height}`);
+      await c.close();
+    }
+    return `both thumbs work and nothing overflows at ${out.join(' and ')}`;
   },
 };
-let bad = 0; await Promise.all(parts.map(async n => { const t = Date.now(); try { console.log(`ok   ${n} (${await T[n]().then(r => `${((Date.now() - t) / 1000).toFixed(0)}s) ${r}`)}`); } catch (e) { bad++; console.log(`FAIL ${n}: ${(e as Error).stack?.slice(0, 900)}`); } }));
-await b.close(); await srv?.close(); process.exit(bad ? 1 : 0);
+let bad = 0;
+await Promise.all(
+  parts.map(async (n) => {
+    const t = Date.now();
+    try {
+      console.log(`ok   ${n} (${await T[n]().then((r) => `${((Date.now() - t) / 1000).toFixed(0)}s) ${r}`)}`);
+    } catch (e) {
+      bad++;
+      console.log(`FAIL ${n}: ${(e as Error).stack?.slice(0, 900)}`);
+    }
+  }),
+);
+await b.close();
+await srv?.close();
+process.exit(bad ? 1 : 0);

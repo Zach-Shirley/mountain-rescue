@@ -5,74 +5,269 @@ import { clamp, hypot2, smooth } from '../sim/math.ts';
 import { F, type Terrain } from '../sim/terrain.ts';
 import { dress } from './shared.ts';
 
-const Q = 32, SMALL = Q * CELL; // 128 m chunk at full detail
+const Q = 32,
+  SMALL = Q * CELL; // 128 m chunk at full detail
 /** Terrain drawn as instanced tiles that read their height from a texture, coarser with distance. */
 export class TerrainView {
-  group = new THREE.Group(); heightTex: THREE.DataTexture; normalTex: THREE.DataTexture; coverTex: THREE.DataTexture;
-  private mesh: THREE.InstancedMesh; private bounds: Float32Array; private frustum = new THREE.Frustum(); private pm = new THREE.Matrix4(); private box = new THREE.Box3(); private tile: THREE.InstancedBufferAttribute;
-  detail = 1; tris = 0;
+  group = new THREE.Group();
+  heightTex: THREE.DataTexture;
+  normalTex: THREE.DataTexture;
+  coverTex: THREE.DataTexture;
+  private mesh: THREE.InstancedMesh;
+  private bounds: Float32Array;
+  private frustum = new THREE.Frustum();
+  private pm = new THREE.Matrix4();
+  private box = new THREE.Box3();
+  private tile: THREE.InstancedBufferAttribute;
+  detail = 1;
+  tris = 0;
   constructor(T: Terrain) {
     const h = T.h;
-    this.heightTex = new THREE.DataTexture(h, N, N, THREE.RedFormat, THREE.FloatType); this.heightTex.needsUpdate = true;
+    this.heightTex = new THREE.DataTexture(h, N, N, THREE.RedFormat, THREE.FloatType);
+    this.heightTex.needsUpdate = true;
     const nd = new Uint8Array(N * N * 4);
-    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-      const k = j * N + i, l = i ? k - 1 : k, r = i < N - 1 ? k + 1 : k, u = j ? k - N : k, d = j < N - 1 ? k + N : k, gx = (h[l] - h[r]) / (2 * CELL), gz = (h[u] - h[d]) / (2 * CELL), q = 1 / Math.sqrt(1 + gx * gx + gz * gz);
-      const i2 = Math.max(0, i - 4), i3 = Math.min(N - 1, i + 4), j2 = Math.max(0, j - 4), j3 = Math.min(N - 1, j + 4), curve = (h[j * N + i2] + h[j * N + i3] + h[j2 * N + i] + h[j3 * N + i]) / 4 - h[k];
-      nd[k * 4] = (gx * q * 0.5 + 0.5) * 255; nd[k * 4 + 1] = (gz * q * 0.5 + 0.5) * 255; nd[k * 4 + 2] = clamp(0.62 - curve * 0.05, 0, 1) * 255; nd[k * 4 + 3] = 255;
-    }
-    this.normalTex = new THREE.DataTexture(nd, N, N); this.normalTex.magFilter = THREE.LinearFilter; this.normalTex.minFilter = THREE.LinearMipmapLinearFilter; this.normalTex.generateMipmaps = true; this.normalTex.anisotropy = 4; this.normalTex.needsUpdate = true;
-    const C = 1024, cd = new Uint8Array(C * C * 4), pads = Object.values(SITES).filter(s => 'r' in s && s.r > 20);
-    for (let j = 0; j < C; j++) for (let i = 0; i < C; i++) { const k = (j * C + i) * 4, x = -HALF + (i + 0.5) * 8, z = -HALF + (j + 0.5) * 8, f = (j >> 1) * F + (i >> 1); cd[k] = T.forest[f]; cd[k + 1] = T.ice[f]; cd[k + 3] = 255; if (x > -1600 && x < 900 && z > 600) { const n = nearest(RIVER, x, z); cd[k + 2] = 255 * (1 - smooth(n.w, n.w + 26, n.d)); } for (const p of pads) { const d = hypot2(x - p.x, z - p.z); if (d < 70) cd[k + 2] = Math.max(cd[k + 2], 0); } }
-    this.coverTex = new THREE.DataTexture(cd, C, C); this.coverTex.magFilter = this.coverTex.minFilter = THREE.LinearFilter; this.coverTex.needsUpdate = true;
+    for (let j = 0; j < N; j++)
+      for (let i = 0; i < N; i++) {
+        const k = j * N + i,
+          l = i ? k - 1 : k,
+          r = i < N - 1 ? k + 1 : k,
+          u = j ? k - N : k,
+          d = j < N - 1 ? k + N : k,
+          gx = (h[l] - h[r]) / (2 * CELL),
+          gz = (h[u] - h[d]) / (2 * CELL),
+          q = 1 / Math.sqrt(1 + gx * gx + gz * gz);
+        const i2 = Math.max(0, i - 4),
+          i3 = Math.min(N - 1, i + 4),
+          j2 = Math.max(0, j - 4),
+          j3 = Math.min(N - 1, j + 4),
+          curve = (h[j * N + i2] + h[j * N + i3] + h[j2 * N + i] + h[j3 * N + i]) / 4 - h[k];
+        nd[k * 4] = (gx * q * 0.5 + 0.5) * 255;
+        nd[k * 4 + 1] = (gz * q * 0.5 + 0.5) * 255;
+        nd[k * 4 + 2] = clamp(0.62 - curve * 0.05, 0, 1) * 255;
+        nd[k * 4 + 3] = 255;
+      }
+    this.normalTex = new THREE.DataTexture(nd, N, N);
+    this.normalTex.magFilter = THREE.LinearFilter;
+    this.normalTex.minFilter = THREE.LinearMipmapLinearFilter;
+    this.normalTex.generateMipmaps = true;
+    this.normalTex.anisotropy = 4;
+    this.normalTex.needsUpdate = true;
+    const C = 1024,
+      cd = new Uint8Array(C * C * 4),
+      pads = Object.values(SITES).filter((s) => 'r' in s && s.r > 20);
+    for (let j = 0; j < C; j++)
+      for (let i = 0; i < C; i++) {
+        const k = (j * C + i) * 4,
+          x = -HALF + (i + 0.5) * 8,
+          z = -HALF + (j + 0.5) * 8,
+          f = (j >> 1) * F + (i >> 1);
+        cd[k] = T.forest[f];
+        cd[k + 1] = T.ice[f];
+        cd[k + 3] = 255;
+        if (x > -1600 && x < 900 && z > 600) {
+          const n = nearest(RIVER, x, z);
+          cd[k + 2] = 255 * (1 - smooth(n.w, n.w + 26, n.d));
+        }
+        for (const p of pads) {
+          const d = hypot2(x - p.x, z - p.z);
+          if (d < 70) cd[k + 2] = Math.max(cd[k + 2], 0);
+        }
+      }
+    this.coverTex = new THREE.DataTexture(cd, C, C);
+    this.coverTex.magFilter = this.coverTex.minFilter = THREE.LinearFilter;
+    this.coverTex.needsUpdate = true;
 
     // One tile with a skirt that hides gaps between detail levels
-    const pos: number[] = [], idx: number[] = [], P = Q + 3;
-    for (let j = -1; j <= Q + 1; j++) for (let i = -1; i <= Q + 1; i++) pos.push(clamp(i, 0, Q), i < 0 || j < 0 || i > Q || j > Q ? -1 : 0, clamp(j, 0, Q));
-    for (let j = 0; j < P - 1; j++) for (let i = 0; i < P - 1; i++) { const a = j * P + i, b = a + 1, c = a + P, d = c + 1; idx.push(a, c, b, b, c, d); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
-    const max = 1400; this.tile = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3); this.tile.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aTile', this.tile);
+    const pos: number[] = [],
+      idx: number[] = [],
+      P = Q + 3;
+    for (let j = -1; j <= Q + 1; j++)
+      for (let i = -1; i <= Q + 1; i++) pos.push(clamp(i, 0, Q), i < 0 || j < 0 || i > Q || j > Q ? -1 : 0, clamp(j, 0, Q));
+    for (let j = 0; j < P - 1; j++)
+      for (let i = 0; i < P - 1; i++) {
+        const a = j * P + i,
+          b = a + 1,
+          c = a + P,
+          d = c + 1;
+        idx.push(a, c, b, b, c, d);
+      }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setIndex(idx);
+    g.setAttribute(
+      'normal',
+      new THREE.Float32BufferAttribute(
+        pos.map((_, i) => (i % 3 === 1 ? 1 : 0)),
+        3,
+      ),
+    );
+    const max = 1400;
+    this.tile = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3);
+    this.tile.setUsage(THREE.DynamicDrawUsage);
+    g.setAttribute('aTile', this.tile);
     const own = { uH: { value: this.heightTex }, uN: { value: this.normalTex }, uCover: { value: this.coverTex } };
-    const mat = dress(new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 }), s => {
-      Object.assign(s.uniforms, own);
-      s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec3 aTile; uniform highp sampler2D uH; varying vec3 vW;`)
-        .replace('#include <begin_vertex>', `vec2 cell = min(aTile.xy + position.xz * aTile.z, vec2(${N - 1}.0)); float hh = texelFetch(uH, ivec2(cell), 0).r; vec3 transformed = vec3(cell.x * ${CELL}.0 - ${HALF}.0, hh + position.y * aTile.z * 9.0, cell.y * ${CELL}.0 - ${HALF}.0); vW = transformed;`);
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vW; uniform sampler2D uN, uCover, uNoise; uniform float uSnowLine; float tSnow; float tIce;`)
-        .replace('#include <map_fragment>', GROUND).replace('#include <normal_fragment_begin>', 'vec3 normal = normalize((viewMatrix * vec4(tN, 0.0)).xyz); vec3 nonPerturbedNormal = normal;')
-        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(0.96, 0.7, tSnow), 0.38, tIce);');
-    }, 'ground');
-    this.mesh = new THREE.InstancedMesh(g, mat, max); const id = new THREE.Matrix4(); for (let i = 0; i < max; i++) this.mesh.setMatrixAt(i, id);
-    this.mesh.frustumCulled = false; this.mesh.receiveShadow = true; this.group.add(this.mesh);
+    const mat = dress(
+      new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 }),
+      (s) => {
+        Object.assign(s.uniforms, own);
+        s.vertexShader = s.vertexShader
+          .replace('#include <common>', `#include <common>\nattribute vec3 aTile; uniform highp sampler2D uH; varying vec3 vW;`)
+          .replace(
+            '#include <begin_vertex>',
+            `vec2 cell = min(aTile.xy + position.xz * aTile.z, vec2(${N - 1}.0)); float hh = texelFetch(uH, ivec2(cell), 0).r; vec3 transformed = vec3(cell.x * ${CELL}.0 - ${HALF}.0, hh + position.y * aTile.z * 9.0, cell.y * ${CELL}.0 - ${HALF}.0); vW = transformed;`,
+          );
+        s.fragmentShader = s.fragmentShader
+          .replace(
+            '#include <common>',
+            `#include <common>\nvarying vec3 vW; uniform sampler2D uN, uCover, uNoise; uniform float uSnowLine; float tSnow; float tIce;`,
+          )
+          .replace('#include <map_fragment>', GROUND)
+          .replace(
+            '#include <normal_fragment_begin>',
+            'vec3 normal = normalize((viewMatrix * vec4(tN, 0.0)).xyz); vec3 nonPerturbedNormal = normal;',
+          )
+          .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(0.96, 0.7, tSnow), 0.38, tIce);');
+      },
+      'ground',
+    );
+    this.mesh = new THREE.InstancedMesh(g, mat, max);
+    const id = new THREE.Matrix4();
+    for (let i = 0; i < max; i++) this.mesh.setMatrixAt(i, id);
+    this.mesh.frustumCulled = false;
+    this.mesh.receiveShadow = true;
+    this.group.add(this.mesh);
 
-    const n = N / Q; this.bounds = new Float32Array(n * n * 2);
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { let a = 1e9, b = -1e9; for (let y = 0; y <= Q; y += 2) for (let x = 0; x <= Q; x += 2) { const v = h[Math.min(N - 1, j * Q + y) * N + Math.min(N - 1, i * Q + x)]; a = Math.min(a, v); b = Math.max(b, v); } this.bounds[(j * n + i) * 2] = a; this.bounds[(j * n + i) * 2 + 1] = b; }
+    const n = N / Q;
+    this.bounds = new Float32Array(n * n * 2);
+    for (let j = 0; j < n; j++)
+      for (let i = 0; i < n; i++) {
+        let a = 1e9,
+          b = -1e9;
+        for (let y = 0; y <= Q; y += 2)
+          for (let x = 0; x <= Q; x += 2) {
+            const v = h[Math.min(N - 1, j * Q + y) * N + Math.min(N - 1, i * Q + x)];
+            a = Math.min(a, v);
+            b = Math.max(b, v);
+          }
+        this.bounds[(j * n + i) * 2] = a;
+        this.bounds[(j * n + i) * 2 + 1] = b;
+      }
     this.addBackdrop(T);
   }
   private addBackdrop(T: Terrain) {
-    const S = 160, R = 17000, pos: number[] = [], nor: number[] = [], idx: number[] = [], xs: number[] = [];
-    for (let i = 0; i <= S; i++) { const t = (i / S) * 2 - 1; xs.push(Math.sign(t) * (Math.abs(t) < 0.5 ? Math.abs(t) * 2 * HALF : HALF + ((Math.abs(t) - 0.5) * 2) ** 1.5 * (R - HALF))); }
-    const hAt = (x: number, z: number) => (Math.max(Math.abs(x), Math.abs(z)) < HALF - 1 ? T.height(x, z) - 60 : backdropHeight(x, z) - (Math.max(Math.abs(x), Math.abs(z)) < HALF + 60 ? 6 : 0));
-    for (const z of xs) for (const x of xs) { pos.push(x, hAt(x, z), z); const e = 60; const gx = (backdropHeight(x + e, z) - backdropHeight(x - e, z)) / (2 * e), gz = (backdropHeight(x, z + e) - backdropHeight(x, z - e)) / (2 * e), q = 1 / Math.sqrt(1 + gx * gx + gz * gz); nor.push(-gx * q, q, -gz * q); }
-    const W = S + 1; for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) { if (Math.abs(xs[i]) < HALF - 1 && Math.abs(xs[i + 1]) < HALF - 1 && Math.abs(xs[j]) < HALF - 1 && Math.abs(xs[j + 1]) < HALF - 1) continue; const a = j * W + i; idx.push(a, a + W, a + 1, a + 1, a + W, a + W + 1); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(idx);
-    const m = dress(new THREE.MeshLambertMaterial(), s => {
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; varying vec3 vN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position; vN = normal;');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; varying vec3 vN; uniform sampler2D uNoise; uniform float uSnowLine;').replace('#include <map_fragment>', `float nz = texture2D(uNoise, vW.xz / 1900.0).r; vec3 c = mix(vec3(0.055, 0.085, 0.045), vec3(0.17, 0.155, 0.145), smoothstep(0.75, 0.6, vN.y) + smoothstep(850.0, 980.0, vW.y)); c = mix(c, vec3(0.86, 0.9, 0.96), smoothstep(-60.0, 90.0, vW.y - uSnowLine + (nz - 0.5) * 260.0) * smoothstep(0.42, 0.68, vN.y + nz * 0.15)); diffuseColor.rgb = c;`);
-    }, 'far');
-    const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; this.group.add(mesh);
+    const S = 160,
+      R = 17000,
+      pos: number[] = [],
+      nor: number[] = [],
+      idx: number[] = [],
+      xs: number[] = [];
+    for (let i = 0; i <= S; i++) {
+      const t = (i / S) * 2 - 1;
+      xs.push(Math.sign(t) * (Math.abs(t) < 0.5 ? Math.abs(t) * 2 * HALF : HALF + ((Math.abs(t) - 0.5) * 2) ** 1.5 * (R - HALF)));
+    }
+    const hAt = (x: number, z: number) =>
+      Math.max(Math.abs(x), Math.abs(z)) < HALF - 1
+        ? T.height(x, z) - 60
+        : backdropHeight(x, z) - (Math.max(Math.abs(x), Math.abs(z)) < HALF + 60 ? 6 : 0);
+    for (const z of xs)
+      for (const x of xs) {
+        pos.push(x, hAt(x, z), z);
+        const e = 60;
+        const gx = (backdropHeight(x + e, z) - backdropHeight(x - e, z)) / (2 * e),
+          gz = (backdropHeight(x, z + e) - backdropHeight(x, z - e)) / (2 * e),
+          q = 1 / Math.sqrt(1 + gx * gx + gz * gz);
+        nor.push(-gx * q, q, -gz * q);
+      }
+    const W = S + 1;
+    for (let j = 0; j < S; j++)
+      for (let i = 0; i < S; i++) {
+        if (
+          Math.abs(xs[i]) < HALF - 1 &&
+          Math.abs(xs[i + 1]) < HALF - 1 &&
+          Math.abs(xs[j]) < HALF - 1 &&
+          Math.abs(xs[j + 1]) < HALF - 1
+        )
+          continue;
+        const a = j * W + i;
+        idx.push(a, a + W, a + 1, a + 1, a + W, a + W + 1);
+      }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    g.setIndex(idx);
+    const m = dress(
+      new THREE.MeshLambertMaterial(),
+      (s) => {
+        s.vertexShader = s.vertexShader
+          .replace('#include <common>', '#include <common>\nvarying vec3 vW; varying vec3 vN;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position; vN = normal;');
+        s.fragmentShader = s.fragmentShader
+          .replace(
+            '#include <common>',
+            '#include <common>\nvarying vec3 vW; varying vec3 vN; uniform sampler2D uNoise; uniform float uSnowLine;',
+          )
+          .replace(
+            '#include <map_fragment>',
+            `float nz = texture2D(uNoise, vW.xz / 1900.0).r; vec3 c = mix(vec3(0.055, 0.085, 0.045), vec3(0.17, 0.155, 0.145), smoothstep(0.75, 0.6, vN.y) + smoothstep(850.0, 980.0, vW.y)); c = mix(c, vec3(0.86, 0.9, 0.96), smoothstep(-60.0, 90.0, vW.y - uSnowLine + (nz - 0.5) * 260.0) * smoothstep(0.42, 0.68, vN.y + nz * 0.15)); diffuseColor.rgb = c;`,
+          );
+      },
+      'far',
+    );
+    const mesh = new THREE.Mesh(g, m);
+    mesh.frustumCulled = false;
+    this.group.add(mesh);
   }
   update(cam: THREE.PerspectiveCamera) {
-    this.pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); this.frustum.setFromProjectionMatrix(this.pm);
-    const n = N / Q, a = this.tile.array as Float32Array; let c = 0; const cx = cam.position.x, cy = cam.position.y, cz = cam.position.z, D = this.detail;
-    const visit = (i: number, j: number, s: number) => { // s = chunk size in small chunks
-      if (i >= n || j >= n) return; let lo = 1e9, hi = -1e9; const st = s > 4 ? 2 : 1; for (let y = j; y < j + s; y += st) for (let x = i; x < i + s; x += st) { const k = (y * n + x) * 2; lo = Math.min(lo, this.bounds[k]); hi = Math.max(hi, this.bounds[k + 1]); }
-      const w = SMALL * s, x0 = i * SMALL - HALF, z0 = j * SMALL - HALF; this.box.min.set(x0, lo - 20, z0); this.box.max.set(x0 + w, hi + 5, z0 + w); if (!this.frustum.intersectsBox(this.box)) return;
-      const dx = Math.max(x0 - cx, 0, cx - x0 - w), dz = Math.max(z0 - cz, 0, cz - z0 - w), dy = Math.max(lo - cy, 0, cy - hi), d = Math.sqrt(dx * dx + dy * dy + dz * dz);
-      if (s > 1 && d < w * 2.1 * D) { const q = s / 2; visit(i, j, q); visit(i + q, j, q); visit(i, j + q, q); visit(i + q, j + q, q); }
-      else if (c < 1400) { a[c * 3] = i * Q; a[c * 3 + 1] = j * Q; a[c * 3 + 2] = s; c++; }
+    this.pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+    this.frustum.setFromProjectionMatrix(this.pm);
+    const n = N / Q,
+      a = this.tile.array as Float32Array;
+    let c = 0;
+    const cx = cam.position.x,
+      cy = cam.position.y,
+      cz = cam.position.z,
+      D = this.detail;
+    const visit = (i: number, j: number, s: number) => {
+      // s = chunk size in small chunks
+      if (i >= n || j >= n) return;
+      let lo = 1e9,
+        hi = -1e9;
+      const st = s > 4 ? 2 : 1;
+      for (let y = j; y < j + s; y += st)
+        for (let x = i; x < i + s; x += st) {
+          const k = (y * n + x) * 2;
+          lo = Math.min(lo, this.bounds[k]);
+          hi = Math.max(hi, this.bounds[k + 1]);
+        }
+      const w = SMALL * s,
+        x0 = i * SMALL - HALF,
+        z0 = j * SMALL - HALF;
+      this.box.min.set(x0, lo - 20, z0);
+      this.box.max.set(x0 + w, hi + 5, z0 + w);
+      if (!this.frustum.intersectsBox(this.box)) return;
+      const dx = Math.max(x0 - cx, 0, cx - x0 - w),
+        dz = Math.max(z0 - cz, 0, cz - z0 - w),
+        dy = Math.max(lo - cy, 0, cy - hi),
+        d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      if (s > 1 && d < w * 2.1 * D) {
+        const q = s / 2;
+        visit(i, j, q);
+        visit(i + q, j, q);
+        visit(i, j + q, q);
+        visit(i + q, j + q, q);
+      } else if (c < 1400) {
+        a[c * 3] = i * Q;
+        a[c * 3 + 1] = j * Q;
+        a[c * 3 + 2] = s;
+        c++;
+      }
     };
     for (let j = 0; j < n; j += 16) for (let i = 0; i < n; i += 16) visit(i, j, 16);
-    this.mesh.count = c; this.tile.clearUpdateRanges(); this.tile.addUpdateRange(0, c * 3); this.tile.needsUpdate = true; this.tris = c * Q * Q * 2;
+    this.mesh.count = c;
+    this.tile.clearUpdateRanges();
+    this.tile.addUpdateRange(0, c * 3);
+    this.tile.needsUpdate = true;
+    this.tris = c * Q * Q * 2;
   }
 }
 const GROUND = /* glsl */ `

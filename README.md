@@ -53,7 +53,9 @@ npm run test:browser   # needs Chrome and a build
 
 ## What was tested
 
-A test pilot flies every mission through the same controls a player has. It flies with steady hands, with keyboard taps and a normal reaction time, and with sloppy hands: late reactions, misjudged positions and keys held too long. In the last full run it made 150 flights in assisted mode, 60 flights in standard mode, 60 flights in manual mode, and finished all of them. Standard and manual were flown with steady and keyboard hands only.
+A test pilot flies every mission through the same controls a player has. It flies with steady hands, with keyboard taps and a normal reaction time, and with sloppy hands: late reactions, misjudged positions and keys held too long. In the last full run it finished all 150 flights in assisted mode, 149 of 150 in standard mode and all 60 in manual mode. Manual was flown with steady and keyboard hands only. The one failure was the sloppy pilot hitting rock on the last mission.
+
+Standard mode first asked too much: the sloppy pilot finished only 8 of 30 flights, because the helicopter kept drifting until it was stopped by hand. Now it settles slowly once the stick is let go, and the pilot lets go when it is nearly still, as a person would. With both changes it finished 59 of 60, in about the same time as in assisted mode but with more bumps.
 
 Average times in assisted mode, in the order the missions appear:
 
@@ -89,9 +91,9 @@ Not tested: a real phone or tablet, a real gamepad, Safari or Firefox, how the s
 
 ## Known limits
 
-- The sloppy pilot often fails in standard mode, which is meant to demand more care, and was not flown in manual.
+- The sloppy pilot was not flown in manual mode, which is meant to demand more care.
 - The map takes a few seconds to load and needs a graphics card or a recent phone. Detail drops by itself if the game runs slowly.
-- Trees and buildings are simple shapes up close.
+- Trees more than about 150 m away are simpler shapes, and closer ones are too on low detail.
 
 ## Credits
 

@@ -821,6 +821,21 @@ kbd {
 .istouch .radio.on ~ .tip:not(.warnt) {
   opacity: 0;
 }
+/* A warning and a radio message share one place, and the warning matters more */
+.istouch .hud:has(.tip.warnt.on) .radio {
+  opacity: 0;
+}
+/* The gap between the two sticks */
+.istouch .tip {
+  max-width: min(620px, calc(63% - 128px));
+}
+@media (min-width: 761px) and (max-width: 1100px) and (min-height: 481px) {
+  .radio {
+    left: 266px;
+    transform: none;
+    max-width: calc(100% - 420px);
+  }
+}
 @media (max-width: 760px) and (orientation: portrait) {
   .home {
     background: linear-gradient(0deg, rgba(20, 6, 9, 0.9), rgba(20, 6, 9, 0.6) 45%, transparent 75%);
@@ -838,6 +853,7 @@ kbd {
   .istouch .radio {
     left: 10px;
     top: 176px;
+    bottom: auto;
     transform: none;
     max-width: none;
     width: calc(100% - 172px);
@@ -859,10 +875,27 @@ kbd {
     top: 48px;
   }
   .home {
-    justify-content: center;
+    justify-content: safe center;
+    padding-block: 16px;
   }
+  .home h1 {
+    font-size: 44px;
+  }
+  .home h1 br,
   .home p {
     display: none;
+  }
+  .home nav {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: min(540px, 100%);
+    margin-top: 16px;
+  }
+  .home nav .main {
+    grid-column: 1 / -1;
+  }
+  .home nav button:not(.main) {
+    background: var(--panel);
   }
   .istouch .scopebox {
     top: 122px;
@@ -874,7 +907,7 @@ kbd {
   .istouch .radio {
     top: auto;
     bottom: 64px;
-    max-width: calc(100% - 420px);
+    max-width: calc(63% - 128px);
     font-size: 14px;
     padding: 7px 14px;
   }

@@ -367,7 +367,7 @@ function home() {
   }
   const n = MISSIONS.findIndex((m) => !save.best[m.id]),
     next = MISSIONS[n < 0 ? MISSIONS.length - 1 : n],
-    s = el('div', 'screen home', `<h1>Mountain<br>Rescue</h1><p>Find them, hold the hover, bring them home.</p>`),
+    s = el('div', 'screen home', `<h1>Mountain <br>Rescue</h1><p>Find them, hold the hover, bring them home.</p>`),
     v = el('nav');
   v.append(
     btn(

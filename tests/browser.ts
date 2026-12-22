@@ -1,7 +1,7 @@
 // Plays the built game in one muted, hidden Chrome. Needs `npm run build` first. URL=... tests a live site instead.
 // Usage: node tests/browser.ts [keys] [menus] [touch]
 import assert from 'node:assert/strict';
-import { mkdirSync } from 'node:fs';
+import { appendFileSync, mkdirSync } from 'node:fs';
 import { chromium, type Page } from 'playwright';
 import { preview } from 'vite';
 const live = process.env.URL,
@@ -44,12 +44,53 @@ const full = {
   ),
 };
 
+// What each part is doing now, so a failure can say where it happened
+const now: Record<string, { step: string; page?: Page }> = {};
+const doing = (part: string, page?: Page) => {
+  now[part] = { step: 'opening the page', page };
+  return (step: string) => {
+    now[part].step = step;
+  };
+};
+/** The longest hint and radio message must stay on the screen and off the sticks, buttons and panels. */
+async function boxesClear(p: Page, size: string) {
+  const bad = await p.evaluate(() => {
+    const out: string[] = [],
+      pause = document.createElement('style');
+    pause.textContent = '.tip, .radio { transition: none !important }';
+    document.head.append(pause);
+    for (const kind of ['tip', 'radio']) {
+      const real = document.querySelector<HTMLElement>(`.${kind}`)!,
+        e = document.createElement('div');
+      e.className = `${kind} on${kind === 'tip' ? ' warnt' : ''}`;
+      e.textContent =
+        'Hold the button on the right to lower the winch until the hook touches the ground beside them, then keep still.';
+      real.after(e);
+      const q = e.getBoundingClientRect();
+      if (q.left < 0 || q.top < 0 || q.right > innerWidth || q.bottom > innerHeight) out.push(`${kind} leaves the screen`);
+      if (q.height > 130) out.push(`${kind} is ${Math.round(q.height)} px tall`);
+      for (const o of document.querySelectorAll('.left, .gauges, .nub, .tb, .top button')) {
+        const t = o.getBoundingClientRect();
+        if (t.width && q.left < t.right && t.left < q.right && q.top < t.bottom && t.top < q.bottom)
+          out.push(`${kind} covers ${o.className || o.textContent}`);
+      }
+      e.remove();
+    }
+    pause.remove();
+    return out;
+  });
+  assert.deepEqual(bad, [], size);
+}
+
 const T: Record<string, () => Promise<string>> = {
   async keys() {
     // first mission from a fresh save, flown only with real key presses
-    const { c, p, errs } = await open();
+    const { c, p, errs } = await open(),
+      at = doing('keys', p);
+    at('start from the title with Enter');
     await p.keyboard.press('Enter');
     await until(p, 'fly');
+    at('fly the first mission');
     const map: [string, string, string][] = [
         ['pitch', 'w', 's'],
         ['roll', 'd', 'a'],
@@ -84,6 +125,7 @@ const T: Record<string, () => Promise<string>> = {
     await p.screenshot({ path: 'shots/t-result.png' });
     const txt = await p.locator('.modal').innerText();
     assert.match(txt, /Everyone is safe/);
+    at('reload and look for the kept stars');
     await p.reload();
     await until(p, 'menu', 60000);
     const s = await p.evaluate(() => JSON.parse(localStorage.getItem('mountain-rescue:save')!));
@@ -97,45 +139,54 @@ const T: Record<string, () => Promise<string>> = {
   async menus() {
     const { c, p, errs } = await open({}, full),
       ev = <R>(f: (m: any) => R) => p.evaluate(`(${f})(window.__mr)`) as Promise<R>,
-      notes: string[] = [];
+      notes: string[] = [],
+      at = doing('menus', p);
+    at('open mission 3 from the list');
     // Checkpoint: pick Lena up, get a snapshot, crash, go back
     await tap(p, 'Missions');
     await p.locator('.card').nth(2).click();
     await p.screenshot({ path: 'shots/t-brief.png' });
     await tap(p, 'Take off');
     await until(p, 'fly');
+    at('pick Lena up');
     await ev((m) => m.advance(125, 'keys'));
     assert.equal(await ev((m) => m.game.people[0].state), 'aboard');
     const saved = await ev((m) => m.game.t);
+    at('crash');
     await ev((m) => {
       m.game.heli.hull = 0;
       m.game.heli.dead = 'You hit the ground.';
     });
     await until(p, 'end');
     await p.screenshot({ path: 'shots/t-crash.png' });
+    at('go back to the checkpoint');
     await tap(p, 'Back to checkpoint');
     await until(p, 'fly');
     assert.equal(await ev((m) => m.game.people[0].state), 'aboard');
     assert.ok((await ev((m) => m.game.t)) <= saved && !(await ev((m) => m.game.heli.dead)));
     notes.push('checkpoint');
     // Pause really stops time; restart; settings from the pause menu
+    at('pause stops the clock');
     await p.keyboard.press('p');
     await until(p, 'pause');
     const t1 = await ev((m) => m.game.t);
     await p.waitForTimeout(500);
     assert.equal(await ev((m) => m.game.t), t1);
     await p.screenshot({ path: 'shots/t-pause.png' });
+    at('change the flight mode from the pause menu');
     await tap(p, 'Settings');
     await p.locator('select').first().selectOption('standard');
     await p.screenshot({ path: 'shots/t-settings.png' });
     await tap(p, 'Back');
     await until(p, 'pause');
     assert.equal(await ev((m) => m.game.heli.mode), 'standard');
+    at('restart the mission');
     await tap(p, 'Restart mission');
     await until(p, 'fly');
     assert.ok((await ev((m) => m.game.t)) < 1);
     notes.push('pause, settings, restart');
     // Mute, camera, map
+    at('mute, views and map keys');
     await p.keyboard.press('m');
     assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('mountain-rescue:save')!).set.mute), true);
     for (let i = 0; i < 4; i++) {
@@ -149,6 +200,7 @@ const T: Record<string, () => Promise<string>> = {
     await p.keyboard.up('Tab');
     notes.push('mute, views, map');
     // Lost graphics context
+    at('lose the graphics context');
     await ev((m) => {
       m.x = m.stage.renderer.getContext().getExtension('WEBGL_lose_context');
       m.x.loseContext();
@@ -158,12 +210,14 @@ const T: Record<string, () => Promise<string>> = {
     await p.waitForTimeout(400);
     await ev((m) => m.x.restoreContext());
     await p.waitForFunction(() => !(document.querySelector('.modal button.main') as HTMLButtonElement).disabled);
+    at('resume after the graphics loss');
     await tap(p, 'Resume');
     await until(p, 'fly');
     await p.waitForFunction((t) => (window as unknown as W).__mr.game.t > t + 1, t2, { timeout: 25000 });
     await p.screenshot({ path: 'shots/t-context.png' });
     notes.push('graphics loss and return');
     // Hidden tab pauses
+    at('hide the tab, then leave');
     await p.evaluate(() => {
       Object.defineProperty(document, 'hidden', { value: true, configurable: true });
       document.dispatchEvent(new Event('visibilitychange'));
@@ -177,6 +231,7 @@ const T: Record<string, () => Promise<string>> = {
     await until(p, 'menu');
     notes.push('hidden tab pauses');
     // Free flight, call-outs, the test pilot
+    at('free flight at night in snow');
     await tap(p, 'Free flight');
     await tap(p, 'Night');
     await tap(p, 'Snow');
@@ -187,6 +242,7 @@ const T: Record<string, () => Promise<string>> = {
     assert.equal(await ev((m) => m.game.weather.snow > 0.5 && m.game.weather.hour > 20), true);
     await p.keyboard.press('Escape');
     await tap(p, 'Leave');
+    at('a call-out shift');
     await tap(p, 'Call-outs');
     await tap(p, 'Take off');
     await until(p, 'fly');
@@ -195,11 +251,13 @@ const T: Record<string, () => Promise<string>> = {
     assert.ok((await ev((m) => m.shift.calls)) >= 1);
     await p.screenshot({ path: 'shots/t-shift.png' });
     await p.keyboard.press('Escape');
+    at('end the shift');
     await tap(p, 'End shift');
     await until(p, 'end');
     await tap(p, 'Menu');
     await tap(p, 'Missions');
     await p.locator('.card').first().click();
+    at('watch the test pilot');
     await tap(p, 'Watch the test pilot');
     await until(p, 'fly');
     await ev((m) => m.advance(130));
@@ -209,6 +267,7 @@ const T: Record<string, () => Promise<string>> = {
     notes.push('free flight, call-outs, test pilot gives no stars');
     await tap(p, 'Menu');
     // A standard gamepad
+    at('start a flight with the gamepad');
     await p.evaluate(() => {
       const w = window as unknown as W;
       w.pad = {
@@ -235,6 +294,7 @@ const T: Record<string, () => Promise<string>> = {
     await p.waitForTimeout(300);
     if ((await st(p)) === 'menu') await press(0);
     await until(p, 'fly');
+    at('fly with the gamepad');
     await p.evaluate(() => {
       (window as unknown as W).pad.axes = [0.5, -1, 0.4, -1];
       (window as unknown as W).pad.buttons[7] = { pressed: true, value: 1 };
@@ -247,6 +307,7 @@ const T: Record<string, () => Promise<string>> = {
       (window as unknown as W).pad.axes = [0, 0, 0, 0];
       (window as unknown as W).pad.buttons[7] = { pressed: false, value: 0 };
     });
+    at('pause with the gamepad');
     await press(9);
     assert.equal(await st(p), 'pause');
     notes.push('gamepad menus and flight');
@@ -259,14 +320,40 @@ const T: Record<string, () => Promise<string>> = {
   },
   async touch() {
     const out: string[] = [];
+    // Hints, radio and the title menu on phones and tablets
+    for (const [width, height] of [
+      [390, 844],
+      [360, 640],
+      [844, 390],
+      [667, 375],
+      [820, 1180],
+      [1180, 820],
+    ]) {
+      const { c, p, errs } = await open({ viewport: { width, height }, hasTouch: true, isMobile: true }),
+        at = doing('touch', p);
+      at(`title at ${width}x${height}`);
+      const menu = await p.evaluate(() => {
+        const s = document.querySelector('.home')!;
+        return [document.querySelector('.home h1')!.getBoundingClientRect().top, s.scrollHeight - s.clientHeight];
+      });
+      assert.ok(menu[0] >= 0 && menu[1] <= 0, `title top ${menu[0]}, menu too tall by ${menu[1]}`);
+      at(`hint and radio boxes at ${width}x${height}`);
+      await p.locator('button.main').tap();
+      await until(p, 'fly');
+      await boxesClear(p, `${width}x${height}`);
+      assert.deepEqual(errs, []);
+      await c.close();
+    }
     for (const [name, width, height] of [
       ['tall', 375, 812],
       ['wide', 812, 375],
     ] as const) {
       const { c, p, errs } = await open(
-        { viewport: { width, height }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 },
-        name === 'wide' ? full : undefined,
-      );
+          { viewport: { width, height }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 },
+          name === 'wide' ? full : undefined,
+        ),
+        at = doing('touch', p);
+      at(`menus at ${width}x${height}`);
       await p.screenshot({ path: `shots/t-${name}-home.png` });
       const over = () =>
         p.evaluate(
@@ -290,6 +377,7 @@ const T: Record<string, () => Promise<string>> = {
       } else await p.locator('button.main').tap();
       await until(p, 'fly');
       await p.waitForTimeout(300);
+      at(`two thumbs at ${width}x${height}`);
       const cdp = await c.newCDPSession(p),
         R = { x: width * 0.8, y: height * 0.8 },
         L = { x: width * 0.2, y: height * 0.8 };
@@ -315,6 +403,7 @@ const T: Record<string, () => Promise<string>> = {
       assert.ok(!s.a && s.i.climb > 0.9 && s.i.pitch > 0.6, JSON.stringify(s));
       await p.screenshot({ path: `shots/t-${name}-fly.png` });
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      at(`winch view at ${width}x${height}`);
       if (name === 'wide') {
         await p.evaluate(() => (window as unknown as W).__mr.advance(55, 'keys'));
         await p.waitForTimeout(1800);
@@ -329,7 +418,7 @@ const T: Record<string, () => Promise<string>> = {
       out.push(`${width}x${height}`);
       await c.close();
     }
-    return `both thumbs work and nothing overflows at ${out.join(' and ')}`;
+    return `hints, radio and title clear at six sizes; both thumbs work and nothing overflows at ${out.join(' and ')}`;
   },
 };
 let bad = 0;
@@ -340,7 +429,12 @@ await Promise.all(
       console.log(`ok   ${n} (${await T[n]().then((r) => `${((Date.now() - t) / 1000).toFixed(0)}s) ${r}`)}`);
     } catch (e) {
       bad++;
-      console.log(`FAIL ${n}: ${(e as Error).stack?.slice(0, 900)}`);
+      const w = now[n],
+        state = await w?.page?.evaluate(() => (window as unknown as W).__mr?.state).catch(() => 'no answer');
+      await w?.page?.screenshot({ path: `shots/fail-${n}.png`, timeout: 5000 }).catch(() => {});
+      const line = `FAIL ${n} at step "${w?.step}", game state "${state}", after ${((Date.now() - t) / 1000).toFixed(0)}s: ${(e as Error).stack?.slice(0, 1800)}`;
+      console.log(line);
+      appendFileSync('shots/failures.txt', `${new Date().toISOString()} ${url}\n${line}\n\n`);
     }
   }),
 );

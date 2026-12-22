@@ -103,14 +103,14 @@ canvas.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && e
 addEventListener('resize', () => stage?.resize()); document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(); sound.run(false); } else last = 0; });
 canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); const was = state; stage.setLost(true); if (state === 'fly') sound.run(false); state = 'lost'; ctl.playing = false; const m = modal('<h2>Graphics paused</h2><p>The browser took the graphics card back for a moment. Your flight is safe.</p>'), a = el('div', 'actions'), b = btn('Resume', () => { stage.setLost(false); if (was === 'fly') go(); else home(); }, 'main'); b.disabled = true; a.append(b, btn('Reload', () => location.reload())); m.append(a); canvas.addEventListener('webglcontextrestored', () => { b.disabled = false; }, { once: true }); });
 
-let spin = 0;
+let spin = 0; const HERO = Number(new URLSearchParams(location.search).get('hero') ?? -0.42);
 function frame(now: number) {
   requestAnimationFrame(frame); if (document.hidden) return; if (!last) { last = now; return; } const raw = (now - last) / 1000; if (raw < 1 / 63) return; last = now; const dt = Math.min(raw, 0.1); if (state === 'lost') return;
   if (state === 'fly' || state === 'end') {
     if (state === 'fly') { const inp = forced ?? ctl.read(dt); lastInput = inp; game.precise = ctl.precise; clk.run(dt, () => { if (game.status === 'fly') oneStep(inp); }); events(); if (shift && shift.lost >= 3 && game.status === 'fly') { endWait += dt; if (endWait > 2) finish(); } if (game.status !== 'fly') { endWait += dt; if (endWait > (game.status === 'done' ? 1.4 : 2.2)) finish(); } }
     const { goal } = stage.draw(game, dt, cam, !free); if (state === 'fly') { hud.update(game, world, stage, goal, dt, { tip: free ? { text: '' } : coach(game, world, n => ctl.k(n)), set: save.set, title: free ? 'Free flight' : shift ? 'Call-outs' : def.title, map: ctl.mapHeld, shift: shift ?? undefined, onRadio: () => sound.radio(), demo: !!demo }); sound.update(game); }
     if (save.set.quality === 'auto') { slow = slow * 0.985 + dt * 0.015; if (game.t > 6 && slow > 0.029 && auto !== 'low') { auto = auto === 'high' ? 'medium' : 'low'; slow = 0.016; stage.setQuality(auto); } }
-  } else if (state === 'menu') { spin += dt * 0.06; game.heli.rotor = 0.3; stage.orbit.hold = 9; stage.orbit.x = spin + 2.3; stage.orbit.y = 0.02; stage.draw(game, dt, 'chase', false); }
+  } else if (state === 'menu') { spin += dt; stage.hero = HERO + Math.sin(spin * 0.09) * 0.24; stage.draw(game, dt, 'chase', false); stage.hero = null; }
   else ctl.read(dt); if (state !== 'fly' && state !== 'pause') ctl.read(dt);
 }
 // Used by the automated checks: read the state, or run the game forward without drawing.

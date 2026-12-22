@@ -78,13 +78,13 @@ export class TerrainView {
 const GROUND = /* glsl */ `
 vec2 tUV = (vW.xz + ${HALF}.0 + ${CELL / 2}.0) / ${MAP}.0; vec4 tNm = texture2D(uN, tUV); vec3 tN; tN.xz = tNm.rg * 2.0 - 1.0; tN.y = sqrt(max(0.02, 1.0 - dot(tN.xz, tN.xz)));
 float tFlat = tN.y; vec4 cover = texture2D(uCover, tUV); float camD = length(vW - cameraPosition), close = 1.0 - smoothstep(60.0, 420.0, camD), mid = 1.0 - smoothstep(500.0, 2600.0, camD);
-vec4 n1 = texture2D(uNoise, vW.xz / 640.0), n2 = texture2D(uNoise, vW.xz / 97.0), n3 = texture2D(uNoise, vW.xz / 13.0), n4 = texture2D(uNoise, vW.zx / 3.1);
+vec4 n1 = texture2D(uNoise, vW.xz / 640.0), n2 = texture2D(uNoise, vW.xz / 97.0), n3 = texture2D(uNoise, vW.xz / 13.0), n4 = texture2D(uNoise, mat2(0.8, 0.6, -0.6, 0.8) * vW.xz / 4.3);
 // Rock reads its pattern from the side so cliffs do not smear
-vec2 side = abs(tN.x) > abs(tN.z) ? vW.zy : vW.xy; vec4 r1 = texture2D(uNoise, side / vec2(70.0, 34.0)), r2 = texture2D(uNoise, side / vec2(15.0, 8.0));
+vec2 side = abs(tN.x) > abs(tN.z) ? vW.zy : vW.xy; vec2 sr = mat2(0.93, 0.37, -0.37, 0.93) * side; vec4 r1 = texture2D(uNoise, sr / vec2(58.0, 88.0)), r2 = texture2D(uNoise, (mat2(0.97, -0.24, 0.24, 0.97) * side) / vec2(19.0, 31.0)), r3 = texture2D(uNoise, sr / 5.5);
 float steep = smoothstep(0.83, 0.66, tFlat + (n2.r - 0.5) * 0.22);
 vec3 grass = mix(vec3(0.085, 0.125, 0.036), vec3(0.19, 0.185, 0.07), smoothstep(0.35, 0.7, n1.r + (n2.r - 0.5) * 0.5)); grass = mix(grass, vec3(0.16, 0.13, 0.075), smoothstep(640.0, 940.0, vW.y + n1.g * 160.0) * 0.8); grass *= 0.8 + 0.4 * mix(0.5, n3.r, mid) + 0.25 * (n4.r - 0.5) * close;
 vec3 wood = vec3(0.034, 0.052, 0.024) * (0.75 + n2.g * 0.6 + (n3.r - 0.5) * 0.5 * close); grass = mix(grass, wood, smoothstep(0.25, 0.7, cover.r));
-float strata = sin(vW.y * 0.21 + n1.r * 9.0 + r1.r * 3.0) * 0.5 + 0.5; vec3 rock = mix(vec3(0.115, 0.108, 0.108), vec3(0.265, 0.245, 0.225), r1.g * 0.82 + strata * 0.18); rock *= 0.62 + 0.62 * mix(0.5, r2.g, mid) + 0.2 * (n4.g - 0.5) * close; rock = mix(rock, rock * vec3(1.12, 0.96, 0.82), smoothstep(0.5, 0.8, n1.g));
+float strata = sin(vW.y * 0.21 + n1.r * 9.0 + r1.r * 3.0) * 0.5 + 0.5; vec3 rock = mix(vec3(0.115, 0.108, 0.108), vec3(0.265, 0.245, 0.225), r1.g * 0.82 + strata * 0.18); rock *= 0.8 + 0.45 * mix(0.5, r2.r, mid) + 0.34 * (r3.r - 0.5) * close + 0.2 * (n4.r - 0.5) * close; float bed = texture2D(uNoise, vec2(vW.y / 21.0 + r1.r * 0.35, (vW.x + vW.z) / 900.0)).r; rock *= 1.0 - 0.3 * smoothstep(0.52, 0.72, bed) * mid; rock = mix(rock, rock * vec3(1.12, 0.96, 0.82), smoothstep(0.5, 0.8, n1.g));
 vec3 scree = vec3(0.2, 0.187, 0.172) * (0.7 + 0.5 * n3.g + 0.3 * (n4.g - 0.5) * close);
 vec3 ground = mix(grass, scree, smoothstep(0.93, 0.8, tFlat) * smoothstep(620.0, 860.0, vW.y + n1.r * 120.0)); ground = mix(ground, rock, steep);
 ground = mix(ground, vec3(0.2, 0.19, 0.17) * (0.7 + 0.5 * n3.r), cover.b * 0.75);
@@ -94,6 +94,6 @@ tSnow = max(tSnow, smoothstep(0.45, 0.75, cover.g) * smoothstep(0.7, 0.86, tFlat
 vec3 ice = mix(vec3(0.16, 0.36, 0.5), vec3(0.55, 0.72, 0.82), r1.g) * (0.75 + 0.5 * r2.g); ground = mix(ground, ice, smoothstep(0.45, 0.7, cover.g));
 vec3 snow = vec3(0.84, 0.88, 0.94) * (0.93 + 0.1 * n3.r + 0.05 * n4.r * close); ground = mix(ground, snow, tSnow);
 ground *= mix(0.62, 1.12, tNm.b);
-vec2 bump = ((n3.ba - 0.5) * 0.5 * mid + (n4.ba - 0.5) * 0.7 * close + (n2.ba - 0.5) * 0.45) * mix(1.0, 0.4, tSnow); vec3 rb = vec3(0.0); if (steep > 0.01) { vec2 q = (r2.ba - 0.5) * 1.3 * mid + (r1.ba - 0.5) * 0.9; rb = abs(tN.x) > abs(tN.z) ? vec3(0.0, q.y, q.x) : vec3(q.x, q.y, 0.0); rb *= steep * (1.0 - tSnow * 0.7); }
+vec2 bump = ((n3.ba - 0.5) * 0.5 * mid + (n4.ba - 0.5) * 0.7 * close + (n2.ba - 0.5) * 0.45) * mix(1.0, 0.4, tSnow); vec3 rb = vec3(0.0); if (steep > 0.01) { vec2 q = (r2.ba - 0.5) * 1.0 * mid + (r1.ba - 0.5) * 0.8 + (r3.ba - 0.5) * 0.8 * close; rb = abs(tN.x) > abs(tN.z) ? vec3(0.0, q.y, q.x) : vec3(q.x, q.y, 0.0); rb *= steep * (1.0 - tSnow * 0.7); }
 tN = normalize(tN + vec3(bump.x, 0.0, bump.y) * (1.0 - steep) * 0.8 + rb);
 diffuseColor.rgb = ground;`;

@@ -181,6 +181,6 @@ export function collideHeli(h: Heli, world: World, dt: number): Bump {
     const dx = h.p.x - w.a.x - ex * t, dz = h.p.z - w.a.z - ez * t, d = hypot2(dx, dz); if (d > A.rotor) continue;
     const dy = h.p.y - (w.a.y + (w.b.y - w.a.y) * t); if (dy > -2.2 * A.size && dy < 2 * A.size + 0.4) { hit(45, 'the lift cable'); h.v.y = dy > 0 ? 4 : -3; }
   }
-  if (res.kind === 'hit') { h.hull = Math.max(0, h.hull - res.hurt); h.shake = Math.max(h.shake, clamp(res.hurt / 20, 0.3, 1.2)); if (h.hull <= 0) h.dead ||= `You hit ${res.what}.`; }
+  if (res.kind === 'hit') { h.hull = Math.max(0, h.hull - res.hurt); h.shake = Math.max(h.shake, clamp(res.hurt / 20, 0.3, 1.2)); if (h.hull <= 0) h.dead ||= h.fuel <= 0 ? "You ran out of fuel." : `You hit ${res.what}.`; }
   return res;
 }

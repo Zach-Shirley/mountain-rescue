@@ -15,6 +15,8 @@ export class World {
   boxes: Box[] = [];
   private boxGrid = new Map<number, Box[]>();
   wires: Wire[] = [];
+  /** Highest wire passing within `r` of this spot, or a very low number. */
+  wireTop(x: number, z: number, r: number): number { let m = -999; for (const { a, b } of this.wires) { const ex = b.x - a.x, ez = b.z - a.z, t = Math.max(0, Math.min(1, ((x - a.x) * ex + (z - a.z) * ez) / (ex * ex + ez * ez || 1))); if ((a.x + ex * t - x) ** 2 + (a.z + ez * t - z) ** 2 < r * r) m = Math.max(m, a.y + (b.y - a.y) * t); } return m; }
   /** Where cable-car cabins hang. */
   cabins: V3[] = [];
   constructor(terrain: Terrain) {

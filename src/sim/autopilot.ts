@@ -3,7 +3,7 @@
 // "sloppy" reacts late, misjudges position, and sometimes keeps holding a key too long.
 import { AIRCRAFT } from './aircraft.ts';
 import { DT, aglOf, assistTop, goalOf, washFloor, type Game, type Goal } from './game.ts';
-import { G, type Input } from './heli.ts';
+import { G, massOf, type Input } from './heli.ts';
 import { HALF, SITES } from './layout.ts';
 import { clamp, dist2, hypot2, noise, rng, wrapAngle, type V3 } from './math.ts';
 import { KeyStick } from './stick.ts';
@@ -59,7 +59,7 @@ export class Pilot {
     return this.key.update(this.raw, DT, g.precise);
   }
 
-  private clear(x: number, z: number, r: number) { let m = this.w.surface(x, z); for (let a = 0; a < 8; a++) m = Math.max(m, this.w.surface(x + Math.cos(a * 0.785) * r, z + Math.sin(a * 0.785) * r)); this.w.forTrees(x, z, r, i => { m = Math.max(m, this.w.treeY[i] + this.w.treeH[i]); }); for (const b of this.w.boxesNear(x, z)) if (hypot2(b.x - x, b.z - z) < r + b.hx + b.hz) m = Math.max(m, b.y + b.hy + 2); return m; }
+  private clear(x: number, z: number, r: number) { let m = this.w.surface(x, z); for (let a = 0; a < 8; a++) m = Math.max(m, this.w.surface(x + Math.cos(a * 0.785) * r, z + Math.sin(a * 0.785) * r)); this.w.forTrees(x, z, r, i => { m = Math.max(m, this.w.treeY[i] + this.w.treeH[i]); }); for (const b of this.w.boxesNear(x, z)) if (hypot2(b.x - x, b.z - z) < r + b.hx + b.hz) m = Math.max(m, b.y + b.hy + 2); return Math.max(m, this.w.wireTop(x, z, r + 6) + 3); }
   private landing(p: V3, r: number, rotor: number): V3 {
     let best: V3 | null = null, bs = 1e9;
     for (const d of [11, 16, 22, 28]) for (let a = 0; a < 12; a++) { const x = p.x + Math.cos(a * 0.5236) * d, z = p.z + Math.sin(a * 0.5236) * d; if (d > r + 12) continue; const n = this.w.terrain.normal(x, z, 5); if (this.w.isLake(x, z)) continue; let s = (1 - n.y) * 900 + d * 0.15; s += Math.max(0, this.clear(x, z, rotor + 4) - this.w.surface(x, z) - 1) * 3; if (s < bs) { bs = s; best = { x, y: this.w.surface(x, z), z }; } }
@@ -72,7 +72,7 @@ export class Pilot {
     const ex = noise(g.t * 0.21, this.seed * 9.1) * slop, ez = noise(this.seed * 5.3, g.t * 0.21) * slop;
     const busy = goal.kind === 'winch' && g.people.some(p => p.state === 'onhook');
     // Fuel sense
-    const fb = dist2(h.p, SITES.base) < dist2(h.p, SITES.hut) || g.weather.cloud < 1100 ? 'base' as const : 'hut' as const, rate = A.burn * 0.95, need = rate * (dist2(h.p, SITES[fb]) * 1.35 / 32 + 75);
+    const fb = dist2(h.p, SITES.base) < dist2(h.p, SITES.hut) || g.weather.cloud < 1100 ? 'base' as const : 'hut' as const, rate = A.burn * 0.95, need = rate * (dist2(h.p, SITES[fb]) * 1.35 / 32 + 110);
     if (h.fuel < need && !busy) this.refuel = true; if (this.refuel && h.settled > 0.5 && h.fuel > A.fuel * 0.92) this.refuel = false;
     if (this.refuel && !busy) goal = { kind: 'deliver', id: fb, p: { x: SITES[fb].x, y: w.surface(SITES[fb].x, SITES[fb].z), z: SITES[fb].z }, r: 40, name: 'Refuel' };
     this.note = goal.kind + ' ' + goal.id;
@@ -153,7 +153,7 @@ export class Pilot {
       if (digital) { o.pitch = Math.abs(o.pitch) > 0.3 ? Math.sign(o.pitch) : 0; o.roll = Math.abs(o.roll) > 0.3 ? Math.sign(o.roll) : 0; }
     }
     if (face !== null) { const e = wrapAngle(face - h.yaw - (digital ? h.wy * 0.42 : 0)); o.yaw = digital ? (Math.abs(e) > 0.12 ? Math.sign(e) : 0) : clamp(e * 1.6, -1, 1); }
-    if (h.mode === 'manual') { const e = vy - h.v.y; o.climb = clamp(e * 0.55 - (h.thrust / 1 > 0 ? 0 : 0), -1, 1); if (h.grounded) o.climb = vy > 0 ? 1 : -1; if (digital) o.climb = Math.abs(o.climb) > 0.3 ? Math.sign(o.climb) : 0; }
+    if (h.mode === 'manual') { const e = clamp(vy - h.v.y, -3, 3), m = massOf(h), want = h.thrust > 0 ? h.coll * (m * (G + e * 0.8) - g.winch.pull.y) / (h.thrust * Math.cos(h.tf) * Math.cos(h.tr)) : 1; o.climb = clamp((clamp(want, 0.1, 1) - h.coll) * 7, -1, 1); if (h.grounded) o.climb = vy > 0 ? 1 : -1; if (digital) o.climb = Math.abs(o.climb) > 0.3 ? Math.sign(o.climb) : 0; }
     else if (digital) { const e = vy - h.v.y; o.climb = vy > 0.4 && e > 0.5 ? 1 : vy < -0.4 && e < -0.4 ? -1 : 0; }
     else { const dn = h.mode === 'assisted' ? Math.min(6.5, Math.max(1.1, 0.8 + aglOf(g, this.w) * 0.42)) : 9; o.climb = clamp(vy > 0 ? vy / 10 : vy / dn, -1, 1); }
   }

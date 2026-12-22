@@ -81,6 +81,8 @@ Missions are ordered by measured difficulty for the sloppy pilot (time, patient 
 
 Also checked:
 
+- **Speed:** with a test pilot flying eight missions live at 1920 by 1080, Auto averaged 44 to 71 frames a second on built-in Intel UHD graphics (one frame in 20 was slower than 36 to 61) and 70 to 72, the limit, on an RTX 2060. `node tools/pace.ts` repeats this, and `node tools/perf.ts parts` shows what each part of the picture costs.
+- **Same flights:** `node tools/fingerprint.ts` prints a code for the map and for the exact end of 60 flights. Changes to drawing or loading must leave every code the same.
 - **Winch:** the same flight at 10, 20, 30, 60 and 144 frames a second, and with uneven frames, ends in exactly the same place for every aircraft and line length. The line never measured longer than its length, and swing dies away in still air.
 - **Checkpoints:** restored flights match the original exactly.
 - **Saves:** damaged and older saves load.
@@ -92,8 +94,9 @@ Not tested: a real phone or tablet, a real gamepad, Safari or Firefox, how the s
 ## Known limits
 
 - The sloppy pilot was not flown in manual mode, which is meant to demand more care.
-- The map takes a few seconds to load and needs a graphics card or a recent phone. Detail drops by itself if the game runs slowly.
-- Trees more than about 150 m away are simpler shapes, and closer ones are too on low detail.
+- The map takes two to four seconds to load on the test computer, plus the download (about 2.7 MB). It needs a recent computer or phone.
+- Picture quality is on Auto by default: it keeps the detail and makes the picture a little softer or sharper to hold about 40 frames a second or better. Low, Medium and High stay as chosen.
+- Trees more than about 150 m away are simpler shapes, simpler again past 1 km, and closer ones are too on low detail. Window frames and other small trim on buildings are left out past about 400 m.
 
 ## Credits
 

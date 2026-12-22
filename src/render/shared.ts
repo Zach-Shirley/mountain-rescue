@@ -161,6 +161,7 @@ export function castMountainShadows(T: Terrain, sun: THREE.Vector3, tex: THREE.D
   const S = 1024,
     k = N / S,
     out = tex.image.data as unknown as Uint16Array,
+    h = T.h,
     f = new Float32Array(S * S),
     cell = MAP / S;
   const ax = Math.abs(sun.x),
@@ -182,12 +183,13 @@ export function castMountainShadows(T: Terrain, sun: THREE.Vector3, tex: THREE.D
           a = pl | 0,
           u = pl - a,
           pm = m + major;
-        const g = (z: number) => {
-          const x = alongX ? pm : z,
-            y = alongX ? z : pm;
-          return Math.max(f[y * S + x], T.h[y * k * N + x * k]);
-        };
-        v = lerp(g(a), g(a + 1), u) - drop;
+        const o = alongX ? a * S + pm : pm * S + a,
+          s = alongX ? S : 1,
+          t = alongX ? a * k * N + pm * k : pm * k * N + a * k,
+          e = s === 1 ? k : k * N,
+          g0 = Math.max(f[o], h[t]),
+          g1 = Math.max(f[o + s], h[t + e]);
+        v = g0 + (g1 - g0) * u - drop;
       }
       f[j * S + i] = v;
     }

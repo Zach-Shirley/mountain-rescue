@@ -420,16 +420,10 @@ export function makeBuildings(w: World): { group: THREE.Group; cabins: THREE.Gro
   for (const q of w.boxes) {
     const M = mat(q.x, q.y, q.z, 0, q.yaw),
       at = (g: THREE.BufferGeometry, c: string) => b.add(g, c, M),
-      bx = (hx: number, hy: number, hz: number, x: number, y: number, z: number, c: string) => {
-        const g = new THREE.BoxGeometry(hx * 2, hy * 2, hz * 2);
-        g.translate(x, y, z);
-        at(g, c);
-      },
-      win = (hx: number, hy: number, hz: number, x: number, y: number, z: number) => {
-        const g = new THREE.BoxGeometry(hx * 2, hy * 2, hz * 2);
-        g.translate(x, y, z);
-        glow.add(g, '#ffffff', M);
-      };
+      bx = (hx: number, hy: number, hz: number, x: number, y: number, z: number, c: string) =>
+        b.slab(hx * 2, hy * 2, hz * 2, x, y, z, M, c),
+      win = (hx: number, hy: number, hz: number, x: number, y: number, z: number) =>
+        glow.slab(hx * 2, hy * 2, hz * 2, x, y, z, M, '#ffffff');
     const k = q.kind,
       { hx, hy, hz } = q;
     // A window: frame, sill, crossbar and, on homes, shutters. `ax` is the wall's outward axis.

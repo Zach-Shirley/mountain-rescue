@@ -23,8 +23,8 @@ export class Stage {
   world: World;
   private terrain: TerrainView;
   private forest: Forest;
-  private cabins: THREE.Group[];
-  private village: (p: THREE.Vector3) => void;
+  private cabins: THREE.Group[] = [];
+  private village: (p: THREE.Vector3) => void = () => {};
   private sun = new THREE.DirectionalLight('#fff', 3);
   private hemi = new THREE.HemisphereLight('#fff', '#444', 1);
   private shade = shadeTexture();
@@ -91,15 +91,12 @@ export class Stage {
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFShadowMap;
     r.info.autoReset = false;
-    U.uNoise.value = noiseTexture();
+    if (!U.uNoise.value) U.uNoise.value = noiseTexture();
     U.uShade.value = this.shade;
     this.scene.fog = new THREE.FogExp2('#fff', 0.0001);
     this.terrain = new TerrainView(world.terrain);
     this.forest = new Forest(world);
-    const b = makeBuildings(world);
-    this.cabins = b.cabins;
-    this.village = b.update;
-    this.scene.add(this.terrain.group, this.forest.group, b.group, makeWater(world.terrain, this.terrain.heightTex), makeSky());
+    this.scene.add(this.terrain.group, this.forest.group, makeWater(world.terrain, this.terrain.heightTex), makeSky());
     const s = this.sun;
     s.castShadow = true;
     s.shadow.mapSize.set(2048, 2048);
@@ -145,6 +142,21 @@ export class Stage {
     if (/swiftshader|llvmpipe|basic render/i.test(n)) return 'none';
     if (/nvidia|geforce|rtx|radeon rx|\barc\b/i.test(n)) return 'big';
     return /intel|uhd|iris|radeon(\(tm\))? (vega \d+ )?graphics|mali|adreno/i.test(n) ? 'small' : 'unknown';
+  }
+  /** Starts building every shader at once, in the background, for the exact way `draw` uses them. */
+  prepare(): Promise<unknown> {
+    const r = this.renderer;
+    r.setRenderTarget(this.frame);
+    const p = r.compileAsync(this.scene, this.camera);
+    r.setRenderTarget(null);
+    return p;
+  }
+  /** The village takes the longest to build, so it comes after the first shaders have been sent off. */
+  addVillage() {
+    const b = makeBuildings(this.world);
+    this.cabins = b.cabins;
+    this.village = b.update;
+    this.scene.add(b.group);
   }
   setQuality(set: Quality | 'auto') {
     const chip = set === 'auto' ? this.chip() : 'unknown',

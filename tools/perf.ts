@@ -20,6 +20,10 @@ const VIEWS: Record<string, [string, number, number, number, number, string]> = 
   snow: ['whiteout', 1250, -1240, 20, 140, 'chase'],
   cliff: ['ledge', 1500, 300, 90, 40, 'chase'],
   night: ['night', 60, 2560, 35, 0, 'chase'],
+  shoreline: ['dinghy', -1250, 950, 220, 310, 'chase'],
+  meadow: ['bog', 420, 2250, 70, 80, 'chase'],
+  dusk: ['woods', -700, 1900, 90, 250, 'chase'],
+  snowline: ['whiteout', 1100, -900, 160, 200, 'chase'],
   nightwood: ['night', -900, 1500, 18, 300, 'auto'],
 };
 const srv = await preview({ preview: { port: 5330 }, build: { outDir: process.env.SITE ?? 'dist' }, logLevel: 'silent' }),

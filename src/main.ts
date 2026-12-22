@@ -1,4 +1,5 @@
 import './style.css';
+import { U, noiseTexture } from './render/shared.ts';
 import { Stage, type CamMode, type Quality } from './render/stage.ts';
 import { AIRCRAFT, KIT, type AircraftId, type KitId } from './sim/aircraft.ts';
 import { Pilot } from './sim/autopilot.ts';
@@ -51,8 +52,11 @@ const stars = (n: number) =>
 
 async function boot() {
   try {
+    const get = fetch('terrain.bin');
+    get.catch(() => {}); // reported below
     await bar(12, 'Raising the mountains');
-    const res = await fetch('terrain.bin');
+    U.uNoise.value = noiseTexture(); // while the map is on its way
+    const res = await get;
     if (!res.ok || !res.body) throw new Error('terrain');
     const raw = new Uint8Array(await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
     await bar(40, 'Planting the forest');
@@ -72,12 +76,20 @@ async function boot() {
     return;
   }
   applySettings();
+  void stage.prepare();
+  await tick();
+  stage.addVillage();
   ui.append(hud.root, topBar, touchBox);
   hud.root.classList.add('off');
   setGame(MISSIONS[0], {});
   await bar(94, 'Ready');
-  await tick();
+  // Old browsers may never report that shaders are done; the first picture then simply waits for them
+  await Promise.race([stage.prepare(), new Promise((r) => setTimeout(r, 6000))]);
   home();
+  // The first picture is the slowest one, so it is drawn while the loading screen still covers it
+  stage.hero = HERO;
+  stage.draw(game, 0.016, 'chase', false);
+  stage.hero = null;
   document.getElementById('load')!.classList.add('gone');
   requestAnimationFrame(frame);
 }

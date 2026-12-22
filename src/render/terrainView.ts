@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { backdropHeight } from '../sim/backdrop.ts';
-import { CELL, HALF, LAKE, MAP, N, RIVER, SITES, lakeField, nearest } from '../sim/layout.ts';
-import { clamp, hypot2, smooth } from '../sim/math.ts';
+import { CELL, HALF, LAKE, MAP, N, RIVER, lakeField, nearest } from '../sim/layout.ts';
+import { clamp, smooth } from '../sim/math.ts';
 import { F, type Terrain } from '../sim/terrain.ts';
 import { dress } from './shared.ts';
 
@@ -60,7 +60,7 @@ export class TerrainView {
     this.normalTex.needsUpdate = true;
     const C = 1024,
       cd = new Uint8Array(C * C * 4),
-      pads = Object.values(SITES).filter((s) => 'r' in s && s.r > 20);
+      wet = nearRiver(C >> 3);
     for (let j = 0; j < C; j++)
       for (let i = 0; i < C; i++) {
         const k = (j * C + i) * 4,
@@ -70,14 +70,10 @@ export class TerrainView {
         cd[k] = T.forest[f];
         cd[k + 1] = T.ice[f];
         // Clear where the lake is deep enough to hide its bed
-        cd[k + 3] = lakeField(x, z) < -0.03 && T.height(x, z) < LAKE.level - 1.2 ? 0 : 255;
-        if (x > -1600 && x < 900 && z > 600) {
+        cd[k + 3] = T.height(x, z) < LAKE.level - 1.2 && lakeField(x, z) < -0.03 ? 0 : 255;
+        if (x > -1600 && x < 900 && z > 600 && wet[(j >> 3) * (C >> 3) + (i >> 3)]) {
           const n = nearest(RIVER, x, z);
           cd[k + 2] = 255 * (1 - smooth(n.w, n.w + 26, n.d));
-        }
-        for (const p of pads) {
-          const d = hypot2(x - p.x, z - p.z);
-          if (d < 70) cd[k + 2] = Math.max(cd[k + 2], 0);
         }
       }
     this.coverTex = new THREE.DataTexture(cd, C, C);
@@ -306,6 +302,15 @@ export class TerrainView {
     fill(this.away, this.tileAway, near, c);
     this.tris = c * Q * Q * 2;
   }
+}
+/** Which squares of an n by n grid could hold any river bank, so the exact distance is only worked out there. */
+function nearRiver(n: number): Uint8Array {
+  const s = MAP / n,
+    out = new Uint8Array(n * n),
+    wide = Math.max(...RIVER.map((p) => p.w)) + 26 + s * 0.71;
+  for (let j = 0; j < n; j++)
+    for (let i = 0; i < n; i++) if (nearest(RIVER, -HALF + (i + 0.5) * s, -HALF + (j + 0.5) * s).d < wide) out[j * n + i] = 1;
+  return out;
 }
 const GROUND = /* glsl */ `
 vec2 tUV = (vW.xz + ${HALF}.0 + ${CELL / 2}.0) / ${MAP}.0; vec4 tNm = texture2D(uN, tUV); vec3 tN; tN.xz = tNm.rg * 2.0 - 1.0; tN.y = sqrt(max(0.02, 1.0 - dot(tN.xz, tN.xz)));

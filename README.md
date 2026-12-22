@@ -6,6 +6,8 @@ A 3D helicopter rescue game that runs in the browser. Fly into the mountains, fi
 
 ![Winching a swimmer from the lake](docs/winch.jpg)
 
+![Flying up the valley](docs/valley.jpg)
+
 Status: playable and complete. 15 missions, an endless call-out shift and free flight.
 
 ## How to play
@@ -57,21 +59,21 @@ Average times in assisted mode, in the order the missions appear:
 
 | Mission | New idea | Target | Steady | Keyboard | Sloppy |
 |---|---|---|---|---|---|
-| Twisted Ankle | Take off, fly, land | 2:25 | 1:45 | 2:04 | 2:21 |
-| Soft Ground | The winch | 2:45 | 2:03 | 2:21 | 2:53 |
-| Adrift | Rotor wash pushes things | 3:20 | 2:51 | 2:53 | 3:24 |
-| Stopped Lift | A bigger crew and a moving target | 4:05 | 3:31 | 3:38 | 4:04 |
-| Raven Face | Hover beside a cliff | 4:25 | 3:51 | 3:55 | 4:31 |
+| Twisted Ankle | Take off, fly, land | 2:25 | 1:45 | 2:04 | 2:22 |
+| Soft Ground | The winch | 2:45 | 2:03 | 2:21 | 2:52 |
+| Adrift | Rotor wash pushes things | 3:20 | 2:51 | 2:53 | 3:25 |
+| Stopped Lift | A bigger crew and a moving target | 4:05 | 3:31 | 3:38 | 4:05 |
+| Raven Face | Hover beside a cliff | 4:25 | 3:51 | 3:55 | 4:22 |
 | Hot Water | Carry a load on the line | 4:35 | 3:45 | 3:57 | 4:44 |
-| Night Shift | Flying in the dark | 6:15 | 4:52 | 5:25 | 6:06 |
-| Whiteout | Snow and falling cloud | 6:15 | 4:58 | 5:26 | 6:14 |
-| Wind on the Fell | Ridge wind and gusts | 7:30 | 5:33 | 6:31 | 7:39 |
-| Lost in West Wood | Search, then reach through trees | 9:10 | 6:38 | 8:01 | 7:39 |
-| Camp Fire | Water bucket | 10:50 | 7:27 | 9:30 | 12:27 |
-| Buried | Bring the dog team first | 9:35 | 7:21 | 8:22 | 9:33 |
-| Blue Ice | Long line into a crevasse | 7:40 | 5:36 | 6:39 | 8:13 |
-| Handle With Care | Smooth flying against the clock | 8:40 | 6:53 | 7:33 | 8:06 |
-| The Long Night | Everything at once | 15:20 | 12:47 | 13:34 | 15:12 |
+| Night Shift | Flying in the dark | 6:15 | 4:52 | 5:25 | 6:05 |
+| Whiteout | Snow and falling cloud | 6:15 | 4:58 | 5:26 | 6:11 |
+| Wind on the Fell | Ridge wind and gusts | 7:30 | 5:33 | 6:31 | 7:36 |
+| Lost in West Wood | Search, then reach through trees | 9:10 | 6:38 | 8:01 | 7:36 |
+| Camp Fire | Water bucket | 10:50 | 7:27 | 9:30 | 12:32 |
+| Buried | Bring the dog team first | 9:35 | 7:21 | 8:22 | 9:28 |
+| Blue Ice | Long line into a crevasse | 7:40 | 5:36 | 6:39 | 8:16 |
+| Handle With Care | Smooth flying against the clock | 8:40 | 6:53 | 7:33 | 8:12 |
+| The Long Night | Everything at once | 15:20 | 12:47 | 13:34 | 15:08 |
 
 Missions are ordered by measured difficulty for the sloppy pilot (time, patient condition and damage). Camp Fire and Buried measure about the same, and so do the last two.
 
@@ -81,7 +83,7 @@ Also checked:
 - **Checkpoints:** restored flights match the original exactly.
 - **Saves:** damaged and older saves load.
 - **Browser:** the first mission flown with real key presses in Chrome, then menus, pause, retry, a simulated gamepad, touch at 375×812 and 812×375, and losing and regaining the graphics card.
-- **First-time instructions:** an AI tester played the first mission using only what the screen shows.
+- **First-time instructions:** an AI tester played the first mission using only what the screen shows. It found late braking advice, a harsh slope rule and a camera inside a building; those were confirmed and fixed.
 
 Not tested: a real phone or tablet, a real gamepad, Safari or Firefox, how the sound is to listen to, and how hard the missions feel to people. The test pilot shows that a mission can be done. It does not show that it is fun.
 

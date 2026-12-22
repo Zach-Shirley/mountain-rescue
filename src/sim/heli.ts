@@ -71,7 +71,8 @@ export function stepHeli(h: Heli, inp: Input, wind: V3, world: World, pull: V3, 
     h.iz = clamp(moveTo(h.iz + (hold ? er * 0.35 * dt : 0), 0, hold ? 0 : 0.4 * dt), -2.6, 2.6);
     const lim = cableOut > 3 ? 2.4 : top < 13 ? 3 : 5;
     const df = A.drag * air * (ax * sinY - az * cosY) * 0.8, dr = A.drag * 1.6 * air * (ax * cosY + az * sinY) * 0.8;
-    wantF = Math.atan((clamp(ef * soft, -lim, lim) + h.ix + df) / G);
+    const brake = inp.pitch < -0.3 && vf > 6 && cableOut <= 3 && !precise ? 8 : lim; // pulling back flares hard
+    wantF = Math.atan((clamp(ef * soft, -brake, lim) + h.ix + df) / G);
     wantR = Math.atan((clamp(er * soft, -lim, lim) + h.iz + dr + h.wy * vf * fast) / G);
   } else if (h.mode === 'standard') {
     // Stick sets the lean. Letting go levels the aircraft, but it keeps drifting until you stop it.
@@ -134,6 +135,7 @@ export function stepHeli(h: Heli, inp: Input, wind: V3, world: World, pull: V3, 
   h.shake = approach(h.shake, clamp(h.vrs + h.ice * 0.4 + (h.power > 0.98 ? 0.25 : 0), 0, 1.4), 3, dt);
 }
 
+export const slopeLimit = (h: Heli) => (h.kit.includes('skis') ? 0.48 : 0.32);
 export interface Bump { kind: 'none' | 'land' | 'hit'; hurt: number; what: string }
 /** Ground, tree, building and wire contact. Returns what was hit and how hard. */
 export function collideHeli(h: Heli, world: World, dt: number): Bump {
@@ -145,7 +147,7 @@ export function collideHeli(h: Heli, world: World, dt: number): Bump {
     const n = lake ? { x: 0, y: 1, z: 0 } : T.normal(h.p.x, h.p.z, 3);
     const vn = -(h.v.x * n.x + h.v.y * n.y + h.v.z * n.z), slide = hypot2(h.v.x, h.v.z);
     h.slope = Math.acos(clamp(n.y, -1, 1));
-    const okSlope = h.kit.includes('skis') ? 0.42 : 0.24;
+    const okSlope = slopeLimit(h);
     h.p.y = gy + stand;
     if (lake && !h.kit.includes('floats')) { hit(100, 'the lake'); h.dead ||= 'You ditched in the lake.'; }
     if (!h.grounded) {

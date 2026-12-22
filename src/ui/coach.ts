@@ -1,6 +1,7 @@
 // One line of advice for the moment you are in. Read from the game state, so it is never a step behind.
 import { AIRCRAFT } from '../sim/aircraft.ts';
 import { aglOf, goalOf, washFloor, type Game } from '../sim/game.ts';
+import { slopeLimit } from '../sim/heli.ts';
 import { dist2, hypot2, wrapAngle } from '../sim/math.ts';
 import { cableMax, hookPos } from '../sim/winch.ts';
 import type { World } from '../sim/world.ts';
@@ -32,10 +33,10 @@ export function coach(g: Game, w: World, k: (n: string) => string): { text: stri
   if (goal.kind === 'water' && d < 90) return { text: g.winch.len < 12 ? `Hover over the water and hold ${k('lower')} to lower the bucket.` : `Lower the bucket into the lake with ${k('lower')} or come down with ${k('down')}.` };
   if (goal.kind === 'fire' && d < 70) return { text: d > 11 ? 'Line the bucket up over the flames.' : `Drop the water with ${k('drop')}.` };
   if (goal.kind === 'search' && d < goal.r * 1.2) return { text: `Search the circled area. Fly slowly, and stay under ${h.kit.includes('thermal') ? 400 : 200} m above the ground.` };
-  if ((goal.kind === 'land' || goal.kind === 'deliver' || goal.kind === 'home') && d < 70) { const near = goal.kind === 'land' ? 34 : goal.r; if (d > near) return { text: sp > 12 ? `Slow down: let go of ${k('fwd')}.` : `Move over the marker with ${k('move')}.` }; if (sp > 6) return { text: 'Let go of the controls and let it settle.' }; return { text: `${goal.kind === 'land' ? 'Land beside them' : 'Land on the pad'}: hold ${k('down')}${agl < 8 ? ' gently' : ''}.` }; }
+  if ((goal.kind === 'land' || goal.kind === 'deliver' || goal.kind === 'home') && d < 70) { if (sp > 12) return { text: `Too fast. Hold ${k('back')} to brake.`, warn: true }; if (agl < 16 && !w.isLake(h.p.x, h.p.z) && Math.acos(w.terrain.normal(h.p.x, h.p.z, 3).y) > slopeLimit(h)) return { text: `Too steep to land here. Move to flatter ground with ${k('move')}.`, warn: true }; const near = goal.kind === 'land' ? 34 : goal.r; if (d > near) return { text: `Move over the marker with ${k('move')}.` }; if (sp > 6) return { text: 'Let go of the controls to stop.' }; return { text: `${goal.kind === 'land' ? 'Land beside them' : 'Land on the pad'}: hold ${k('down')}${agl < 8 ? ' gently' : ''}.` }; }
   if (agl < 14) return { text: `Keep holding ${k('up')} until you are clear of the ground.` };
-  if (off > 0.6 && d > 80) return { text: `Turn toward the marker with ${k('turn')}.` };
-  if (d < 260 && sp > 24) return { text: `Close now. Let go of ${k('fwd')} to slow down.` };
+  if (off > 0.35 && d > 80) return { text: `Turn toward the marker with ${k('turn')}.` };
+  if (sp > 12 && d < (sp * sp) / 10 + sp * 1.3 + 30) return { text: `Getting close. Let go of ${k('fwd')}, and hold ${k('back')} to brake.` };
   if (sp < 22 && d > 160) return { text: man ? `Lean forward with ${k('fwd')} and hold your height with ${k('up')}.` : `Hold ${k('fwd')} to fly to the marker.` };
   return { text: '' };
 }

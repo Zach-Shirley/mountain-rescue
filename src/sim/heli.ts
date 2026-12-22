@@ -39,10 +39,8 @@ export function massOf(h: Heli) {
 }
 const KG: Record<KitId, number> = { tagline: 15, floats: 90, tank: 40, longline: 25, thermal: 30, light: 25, skis: 40, antiice: 45 };
 
-/** Biggest speed the assisted stick asks for. It drops when the winch is out, so hovering is precise. */
-export const assistSpeed = (cableOut: number) => (cableOut > 3 ? 7 : 52);
 
-export function stepHeli(h: Heli, inp: Input, wind: V3, world: World, pull: V3, cableOut: number, precise: boolean, dt: number) {
+export function stepHeli(h: Heli, inp: Input, wind: V3, world: World, pull: V3, cableOut: number, precise: boolean, top: number, dt: number) {
   const A = AIRCRAFT[h.type], m = massOf(h), stand = standHeight(h);
   const sinY = Math.sin(h.yaw), cosY = Math.cos(h.yaw); // forward (sin,-cos), right (cos,sin)
   const vf = h.v.x * sinY - h.v.z * cosY, vr = h.v.x * cosY + h.v.z * sinY;
@@ -55,7 +53,7 @@ export function stepHeli(h: Heli, inp: Input, wind: V3, world: World, pull: V3, 
   const dens = clamp(1 - (h.p.y - 400) / 9500, 0.7, 1);
   const cushion = 1 + 0.13 * (1 - smooth(0, A.rotor * 2, agl));
   const moving = 0.9 + 0.14 * smooth(3, 17, airH);
-  const maxT = A.lift * dens * cushion * moving * (1 - 0.38 * h.ice) * (1 - 0.5 * h.vrs) * h.rotor * h.rotor * (out ? 0.45 : 1) * (h.hull < 35 ? 0.93 : 1);
+  const maxT = A.lift * dens * cushion * moving * (1 - 0.38 * h.ice) * (1 - (h.mode === 'manual' ? 0.5 : 0.16) * h.vrs) * h.rotor * h.rotor * (out ? 0.45 : 1) * (h.hull < 35 ? 0.93 : 1);
 
   let wantF = 0, wantR = 0, wantYaw = inp.yaw * A.yaw, coll = h.coll;
   const w2 = A.quick, cosT = Math.cos(h.tf) * Math.cos(h.tr);
@@ -63,7 +61,6 @@ export function stepHeli(h: Heli, inp: Input, wind: V3, world: World, pull: V3, 
 
   if (h.mode === 'assisted') {
     // Stick asks for a speed over the ground. Letting go holds the hover, though gusts still push.
-    const top = cableOut > 3 ? (precise ? 4.5 : 7) : precise ? 9 : 52;
     const shape = (s: number) => Math.sign(s) * Math.pow(Math.abs(s), 1.35);
     const fast = smooth(11, 22, vf);
     const wvf = shape(inp.pitch) * (inp.pitch > 0 ? top : Math.min(top, 14)), wvr = shape(inp.roll) * Math.min(top, 13) * (1 - fast);
@@ -72,7 +69,7 @@ export function stepHeli(h: Heli, inp: Input, wind: V3, world: World, pull: V3, 
     const hold = Math.abs(inp.pitch) + Math.abs(inp.roll) < 0.05 && Math.abs(vf) + Math.abs(vr) < 4;
     h.ix = clamp(moveTo(h.ix + (hold ? ef * 0.35 * dt : 0), 0, hold ? 0 : 0.4 * dt), -2.6, 2.6);
     h.iz = clamp(moveTo(h.iz + (hold ? er * 0.35 * dt : 0), 0, hold ? 0 : 0.4 * dt), -2.6, 2.6);
-    const lim = cableOut > 3 ? 2.6 : 5;
+    const lim = cableOut > 3 ? 2.4 : top < 13 ? 3 : 5;
     const df = A.drag * air * (ax * sinY - az * cosY) * 0.8, dr = A.drag * 1.6 * air * (ax * cosY + az * sinY) * 0.8;
     wantF = Math.atan((clamp(ef * soft, -lim, lim) + h.ix + df) / G);
     wantR = Math.atan((clamp(er * soft, -lim, lim) + h.iz + dr + h.wy * vf * fast) / G);
@@ -102,7 +99,7 @@ export function stepHeli(h: Heli, inp: Input, wind: V3, world: World, pull: V3, 
       vy = Math.max(vy, Math.min(need, 9));
     }
     const e = vy - h.v.y; h.ci = clamp(h.ci + e * 0.05 * dt, -0.14, 0.14);
-    coll = moveTo(coll, clamp(hoverC + e * 0.09 + h.ci, 0, 1), 1.6 * dt);
+    coll = moveTo(coll, clamp(hoverC + clamp(e * 0.09, -0.2, 0.2) + h.ci, 0, 1), 1.6 * dt);
   }
   const dColl = (coll - h.coll) / dt; h.coll = coll;
 

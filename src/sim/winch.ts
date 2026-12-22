@@ -43,7 +43,7 @@ export function stepWinch(w: Winch, h: Heli, cmd: number, wind: V3, world: World
     Q[k] = P[k]; Q[k + 1] = P[k + 1]; Q[k + 2] = P[k + 2];
     if (i === 0) continue;
     // Air: line and load are pushed by wind; the assist damps swing relative to the aircraft
-    const f = i === n - 1 ? dragEnd * 0.06 : 0.09, rx = wind.x - vx, rz = wind.z - vz, r = hypot2(rx, rz), ad = Math.min(0.9, f * r * dt);
+    const f = i === n - 1 ? dragEnd * 0.035 : 0.045, rx = wind.x - vx, rz = wind.z - vz, r = hypot2(rx, rz), ad = Math.min(0.9, f * r * dt);
     vx += rx * ad; vz += rz * ad; vy -= 9.81 * dt;
     const c = Math.exp(-(stowed ? 6 : damp) * dt); vx = h.v.x + (vx - h.v.x) * c; vz = h.v.z + (vz - h.v.z) * c;
     if (i === n - 1 && reach) { const dx = reach.x - P[k], dz = reach.z - P[k + 2]; vx += clamp(dx * 1.7 - vx * 1.4, -4.5, 4.5) * dt; vz += clamp(dz * 1.7 - vz * 1.4, -4.5, 4.5) * dt; }
@@ -64,7 +64,7 @@ export function stepWinch(w: Winch, h: Heli, cmd: number, wind: V3, world: World
   if (!stowed) for (let i = 2; i < n; i++) {
     const k = i * 3, end = i === n - 1, g = world.surface(P[k], P[k + 2]) + (end ? (heavy ? 1 : 0.9) : 0.05);
     if (P[k + 1] < g) {
-      if (end) { const vy = (P[k + 1] - Q[k + 1]) / dt, vh = hypot2(P[k] - Q[k], P[k + 2] - Q[k + 2]) / dt; w.touching = true; w.bang = Math.max(w.bang, -vy, vh * 0.75); w.what = 'the ground'; }
+      if (end) { const vy = w.hookV.y, vh = hypot2(w.hookV.x, w.hookV.z); w.touching = true; w.bang = Math.max(w.bang, -vy, vh * 0.75); w.what = 'the ground'; }
       P[k + 1] = Math.min(g, P[k + 1] + 1.2); if (Q[k + 1] > P[k + 1]) Q[k + 1] = P[k + 1]; const fr = Math.exp(-7 * dt); Q[k] = P[k] - (P[k] - Q[k]) * fr; Q[k + 2] = P[k + 2] - (P[k + 2] - Q[k + 2]) * fr;
     }
   }

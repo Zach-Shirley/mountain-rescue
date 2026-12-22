@@ -9,6 +9,7 @@ if (isMainThread) {
   const report = () => {
     console.log('mission'.padEnd(11) + hands.map(h => h.padEnd(34)).join('')); let bad = 0;
     for (const id of ids) { let l = id.padEnd(11); for (const h of hands) { const q = rows.filter(r => r.id === id && r.hands === h), ok = q.filter(r => r.ok), av = (f: (r: typeof q[0]) => number) => ok.length ? (ok.reduce((a, r) => a + f(r), 0) / ok.length).toFixed(0) : '-'; if (ok.length < q.length) bad++; l += `${ok.length}/${q.length} ${av(r => r.t)}s care ${av(r => r.care)} hit ${av(r => r.damage)} *${ok.length ? (ok.reduce((a, r) => a + r.stars, 0) / ok.length).toFixed(1) : '-'}`.padEnd(34); } console.log(l); }
+    if (hands.includes('sloppy')) { const D = ids.map(id => { const q = rows.filter(r => r.id === id && r.hands === 'sloppy'), a = (f: (r: typeof q[0]) => number) => q.reduce((x, r) => x + f(r), 0) / q.length; return { id, d: a(r => r.t) / 60 + a(r => (r.ok ? 0 : 12)) + a(r => (100 - r.care) / 6) + a(r => r.damage / 5) }; }); console.log('difficulty (sloppy hands):', D.sort((x, y) => x.d - y.d).map(x => `${x.id} ${x.d.toFixed(1)}`).join(', ')); }
     const w = new Map<string, number>(); for (const r of rows) if (!r.ok) { const k = `${r.id} ${r.hands}: ${r.why}`; w.set(k, (w.get(k) ?? 0) + 1); } for (const [k, n] of w) console.log('  FAIL x' + n, k);
     console.log(`${mode}: ${rows.length} flights in ${((Date.now() - t0) / 1000).toFixed(0)}s, ${bad} mission/pilot pairs with a failure`);
   };

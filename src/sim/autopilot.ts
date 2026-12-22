@@ -2,8 +2,8 @@
 // "clean" has steady hands. "keys" presses keyboard keys with a normal reaction time.
 // "sloppy" reacts late, misjudges position, and sometimes keeps holding a key too long.
 import { AIRCRAFT } from './aircraft.ts';
-import { DT, aglOf, goalOf, washFloor, type Game, type Goal } from './game.ts';
-import { G, assistSpeed, type Input } from './heli.ts';
+import { DT, aglOf, assistTop, goalOf, washFloor, type Game, type Goal } from './game.ts';
+import { G, type Input } from './heli.ts';
 import { HALF, SITES } from './layout.ts';
 import { clamp, dist2, hypot2, noise, rng, wrapAngle, type V3 } from './math.ts';
 import { KeyStick } from './stick.ts';
@@ -42,7 +42,7 @@ export class Pilot {
   hands: Hands; w: World; r: () => number;
   private key = new KeyStick(); private next = 0; private queue: { t: number; i: Input }[] = [];
   private raw: Input = { pitch: 0, roll: 0, yaw: 0, climb: 0, winch: 0, drop: false }; private cur: Input = { ...this.raw };
-  private path: { x: number; z: number }[] = []; private pathFor = ''; private pathAt = -99; private seed: number; private spot: V3 | null = null; private spotFor = ''; private refuel = false; private sweep = 0; private high = 0;
+  private path: { x: number; z: number }[] = []; private pathFor = ''; private pathAt = -99; private seed: number; private spot: V3 | null = null; private spotFor = ''; private refuel = false; private lean = { x: 0, z: 0 }; private sweep = 0; private high = 0;
   note = '';
   constructor(w: World, hands: Hands, seed = 1) { this.w = w; this.hands = hands; this.seed = seed; this.r = rng(seed * 7919 + 13); }
 
@@ -82,12 +82,12 @@ export class Pilot {
     if (goal.kind === 'deliver' || goal.kind === 'home') { land = true; }
     else if (goal.kind === 'land') { const k = goal.id; if (this.spotFor !== k) { this.spot = this.landing(goal.p, 14, A.rotor); this.spotFor = k; } const pp = g.people.find(p => p.id === goal.id)!; if (pp.state === 'walking') return out; tx = this.spot!.x; tz = this.spot!.z; land = true; }
     else if (goal.kind === 'winch' || goal.kind === 'sling') {
-      useHook = true; const p = g.people.find(q => q.id === goal.id); if (p) { tx += p.v.x * 1.2; tz += p.v.z * 1.2; }
+      useHook = true; const p = g.people.find(q => q.id === goal.id); if (p?.cabin) { tx = p.home.x; tz = p.home.z; } else if (p) { tx += p.v.x * 1.2; tz += p.v.z * 1.2; }
       let c = this.clear(goal.p.x, goal.p.z, A.rotor + 4); for (const l of w.wires) if (dist2(l.a, goal.p) < 60) c = Math.max(c, Math.max(l.a.y, l.b.y));
       const lo = goal.kind === 'winch' ? washFloor(g) + 6 + slop * 1.5 : 14, raft = p?.raft ? 17 * A.wash + 5 : 0;
       hover = Math.min(Math.max(lo, raft, c - gy + 9 + slop), cableMax(h) - 3); cable = 1;
     } else if (goal.kind === 'place') { useHook = true; hover = Math.max(wi.len + 10, 20); cable = 2; }
-    else if (goal.kind === 'water') { tx = goal.p.x - 60; useHook = true; hover = 22; cable = 1; }
+    else if (goal.kind === 'water') { useHook = true; hover = 22; cable = 1; }
     else if (goal.kind === 'fire') { useHook = true; hover = 34 * Math.max(1, A.wash * 0.8); cable = 3; }
     else if (goal.kind === 'search') { this.sweep += this.hands === 'clean' ? 0.0032 : 0.008; const rr = goal.r * (0.35 + 0.45 * Math.abs(Math.sin(this.sweep * 0.31))); tx += Math.cos(this.sweep) * rr; tz += Math.sin(this.sweep) * rr; hover = 75; }
 
@@ -95,6 +95,7 @@ export class Pilot {
       out.winch = 1; const p = g.people.find(q => q.state === 'onhook')!; const c = this.clear(h.p.x, h.p.z, A.rotor + 3);
       const vy = clamp((Math.max(c + 8, p.home.y + hover) - h.p.y) * 0.4, -1, 2); this.drive(g, out, clamp((p.home.x - winchPoint(h).x) * (p.cabin || p.raft ? 0 : 0.25), -2, 2), clamp((p.home.z - winchPoint(h).z) * (p.cabin || p.raft ? 0 : 0.25), -2, 2), vy, null); return out;
     }
+    if (useHook && wi.len > 8) { const a = winchPoint(h), k = hookPos(wi); this.lean.x += (clamp(k.x - a.x, -9, 9) - this.lean.x) * 0.04; this.lean.z += (clamp(k.z - a.z, -9, 9) - this.lean.z) * 0.04; tx -= this.lean.x; tz -= this.lean.z; } else this.lean.x = this.lean.z = 0;
     const wp = useHook ? winchPoint(h) : h.p, px = wp.x + ex, pz = wp.z + ez, far = hypot2(tx - px, tz - pz);
     if (goal.kind === 'search') { // fly the circle
       const c = this.clear(h.p.x + h.v.x * 3, h.p.z + h.v.z * 3, 40), ceil = g.weather.cloud - 20; const vy = clamp((Math.min(c + 70, Math.max(ceil, c + 30)) - h.p.y) * 0.4, -5, 8);
@@ -104,18 +105,18 @@ export class Pilot {
     const d = hypot2(tx - px, tz - pz);
     // Get the line in before travelling
     const carrying = goal.kind === 'place' || goal.kind === 'fire'; let hold = false;
-    if (d > 30 && !carrying && wi.len > (g.bucket ? 8 : 3)) { out.winch = 1; if (wi.len > 9) hold = true; }
+    if (d > 30 && !carrying && wi.len > 2.9) { out.winch = 1; if (wi.len > 9) hold = true; }
     if (carrying && wi.len > 13 && d > 25) out.winch = 1;
     if (d > 60 || hold) {
-      if (h.grounded || agl < 9 || this.high > 0) { const c = this.clear(h.p.x, h.p.z, A.rotor + 6); this.high = h.grounded ? 1 : h.p.y > c + 9 + (carrying ? wi.len : 0) ? 0 : 1; if (this.high) { this.drive(g, out, 0, 0, 5, null); return out; } }
+      { const c = this.clear(h.p.x, h.p.z, A.rotor + 6), up = h.p.y - c - (carrying ? wi.len : 0); this.high = h.grounded || up < 3 ? 1 : up > 9 ? 0 : this.high; if (this.high) { this.drive(g, out, 0, 0, 5, null); return out; } }
       if (hold) { this.drive(g, out, 0, 0, this.clear(h.p.x, h.p.z, A.rotor + 5) + 8 > h.p.y ? 2 : 0, null); return out; }
       const key = goal.kind + goal.id; if (this.pathFor !== key || g.t - this.pathAt > 12) { this.path = route(w, h.p, { x: tx, y: 0, z: tz }, g.weather.cloud); this.pathFor = key; this.pathAt = g.t; }
       while (this.path.length > 1 && dist2(this.path[0], h.p) < 150) this.path.shift();
       const n = this.path[0] ?? { x: tx, z: tz }, want = Math.atan2(n.x - h.p.x, -(n.z - h.p.z)), off = Math.abs(wrapAngle(want - h.yaw));
-      const sp0 = hypot2(h.v.x, h.v.z); let c = 0; for (let s = 0; s <= 11; s += 1) { const k = Math.min(d, sp0 * s + 12), dx = Math.sin(h.yaw), dz = -Math.cos(h.yaw), mix = Math.min(1, s / 5), ux = dx * (1 - mix) + Math.sin(want) * mix, uz = dz * (1 - mix) - Math.cos(want) * mix; c = Math.max(c, this.clear(h.p.x + ux * k, h.p.z + uz * k, 22) - Math.max(0, s - 3) * 5); }
+      const frail = g.people.some(p => p.fragile && p.state === 'aboard'); const sp0 = hypot2(h.v.x, h.v.z); let c = 0; for (let s = 0; s <= 11; s += 1) { const k = Math.min(d, sp0 * s + 12), dx = Math.sin(h.yaw), dz = -Math.cos(h.yaw), mix = Math.min(1, s / 5), ux = dx * (1 - mix) + Math.sin(want) * mix, uz = dz * (1 - mix) - Math.cos(want) * mix; c = Math.max(c, this.clear(h.p.x + ux * k, h.p.z + uz * k, 22) - Math.max(0, s - 3) * 5); }
       if (d < 260) c = Math.max(c, gy + hover - 30);
-      const alt = Math.max(c + 32 + slop * 4 + (carrying ? wi.len : 0), Math.min(c + 60 + (carrying ? wi.len : 0), g.weather.cloud - 25)); const vy = clamp((alt - h.p.y) * 0.35, -5, 9);
-      let sp = Math.min(carrying ? 24 : this.hands === 'sloppy' ? 34 : 42, Math.sqrt(2 * (carrying ? 1.1 : 1.7) * Math.max(0, d - 18)) + 2, g.weather.haze / 6 + 8); if (off > 0.5) sp = Math.min(sp, 14); if (off > 1.2) sp = 4; if (alt - h.p.y > 25) sp = Math.min(sp, 15); if (alt - h.p.y > 60) sp = Math.min(sp, 6);
+      const alt = Math.max(c + 32 + slop * 4 + (carrying ? wi.len : 0), Math.min(c + 60 + (carrying ? wi.len : 0), g.weather.cloud - 25)); const alt2 = land && d < 700 ? Math.min(alt, Math.max(c + 14, gy + d * 0.25 + 24)) : alt; let vy = clamp((alt2 - h.p.y) * 0.35, -5, 9); if (frail) vy = clamp(vy, h.v.y - 1.5, h.v.y + 1.5);
+      let sp = Math.min(carrying ? 24 : this.hands !== 'clean' ? 60 : 44, Math.sqrt(2 * (carrying ? 1.1 : frail ? 1.2 : 1.7) * Math.max(0, d - 18)) + 2, g.weather.haze / 6 + 8); if (frail) sp = Math.min(sp, sp0 + 4.5); if (off > 0.5) sp = Math.min(sp, 14); if (off > 1.2) sp = 4; if (alt - h.p.y > 25) sp = Math.min(sp, 15); if (alt - h.p.y > 60) sp = Math.min(sp, 6);
       this.drive(g, out, Math.sin(want) * sp, -Math.cos(want) * sp, vy, want); return out;
     }
     // Close in
@@ -130,7 +131,7 @@ export class Pilot {
       const slow = hypot2(h.v.x, h.v.z) < 3, hk = hookPos(wi); let y = gy + hover;
       if (goal.kind === 'place') { const low = d < 5 && slow; y = low ? gy + wi.len - 1 : gy + wi.len + 8; vy = clamp((Math.max(y, 0) - h.p.y) * 0.35, -1.6, 4); if (low && h.p.y - gy < wi.len + 3) vy = Math.max(vy, -1); if (d > 5) vy = Math.max(vy, Math.min(4, (gy + wi.len + 5 - h.p.y))); }
       else vy = clamp((Math.max(y, here + 5) - h.p.y) * 0.4, -3, 5);
-      if (cable === 1 && d < 7 && slow && Math.abs(h.p.y - y) < 12) { const need = h.p.y - gy + (goal.kind === 'water' ? 3 : 0.6), e = need - wi.len; out.winch = Math.abs(e) < 0.7 ? 0 : e > 0 ? -1 : 0.5; if (hk.y < gy - 1.5 && goal.kind !== 'water') out.winch = 0.5; }
+      if (cable === 1 && d < 7 && slow && Math.abs(h.p.y - y) < 12) { const need = h.p.y - gy + (goal.kind === 'water' ? 3 : g.people.some(q => q.id === goal.id && (q.cabin || q.raft)) ? -0.4 : 0.6), e = need - wi.len; out.winch = Math.abs(e) < 0.7 ? 0 : e > 0 ? -1 : 0.5; if (hk.y < gy - 1.5 && goal.kind !== 'water') out.winch = 0.5; }
       if (cable === 3) { if (d < 7 && Math.abs(h.p.y - y) < 8 && dist2(hk, { x: tx, z: tz }) < 7) out.drop = !g.dropHeld; }
     }
     this.drive(g, out, vx, vz, vy, null); return out;
@@ -140,7 +141,7 @@ export class Pilot {
   private drive(g: Game, o: Input, vx: number, vz: number, vy: number, face: number | null) {
     const h = g.heli, A = AIRCRAFT[h.type], s = Math.sin(h.yaw), c = -Math.cos(h.yaw), wf = vx * s + vz * c, wr = vx * -c + vz * s, vf = h.v.x * s + h.v.z * c, vr = h.v.x * -c + h.v.z * s;
     const inv = (v: number, top: number) => Math.sign(v) * Math.pow(clamp(Math.abs(v) / top, 0, 1), 1 / 1.35);
-    const digital = this.hands !== 'clean', near = g.people.some(p => p.state === 'waiting' && p.by === 'winch' && dist2(p.p, h.p) < 16) && g.winch.len > 3, top = near ? 4.5 : assistSpeed(g.winch.len);
+    const digital = this.hands !== 'clean', near = g.people.some(p => p.state === 'waiting' && p.by === 'winch' && dist2(p.p, h.p) < 16) && g.winch.len > 3, top = assistTop(g);
     if (h.mode === 'assisted') {
       if (digital) { const band = near || g.winch.len > 3 ? 0.55 : Math.max(0.8, Math.abs(wf) * 0.06); o.pitch = wf - vf > band && wf > 0.3 ? 1 : wf - vf < -band && wf < -0.3 ? -1 : 0; o.roll = wr - vr > band && wr > 0.3 ? 1 : wr - vr < -band && wr < -0.3 ? -1 : 0; if (vf > 14) o.roll = 0; }
       else { o.pitch = inv(wf, wf > 0 ? top : Math.min(top, 14)); o.roll = vf > 11 ? 0 : inv(wr, Math.min(top, 13)); }
@@ -151,7 +152,7 @@ export class Pilot {
       else { o.pitch = clamp((lf - h.tf) * 2.6 - h.wf * 0.4 + h.tf * 0.1, -1, 1); o.roll = clamp((lr - h.tr) * 2.6 - h.wr * 0.4 + h.tr * 0.1, -1, 1); }
       if (digital) { o.pitch = Math.abs(o.pitch) > 0.3 ? Math.sign(o.pitch) : 0; o.roll = Math.abs(o.roll) > 0.3 ? Math.sign(o.roll) : 0; }
     }
-    if (face !== null) { const e = wrapAngle(face - h.yaw); o.yaw = digital ? (Math.abs(e) > 0.12 ? Math.sign(e) : 0) : clamp(e * 1.6, -1, 1); }
+    if (face !== null) { const e = wrapAngle(face - h.yaw - (digital ? h.wy * 0.42 : 0)); o.yaw = digital ? (Math.abs(e) > 0.12 ? Math.sign(e) : 0) : clamp(e * 1.6, -1, 1); }
     if (h.mode === 'manual') { const e = vy - h.v.y; o.climb = clamp(e * 0.55 - (h.thrust / 1 > 0 ? 0 : 0), -1, 1); if (h.grounded) o.climb = vy > 0 ? 1 : -1; if (digital) o.climb = Math.abs(o.climb) > 0.3 ? Math.sign(o.climb) : 0; }
     else if (digital) { const e = vy - h.v.y; o.climb = vy > 0.4 && e > 0.5 ? 1 : vy < -0.4 && e < -0.4 ? -1 : 0; }
     else { const dn = h.mode === 'assisted' ? Math.min(6.5, Math.max(1.1, 0.8 + aglOf(g, this.w) * 0.42)) : 9; o.climb = clamp(vy > 0 ? vy / 10 : vy / dn, -1, 1); }

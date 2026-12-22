@@ -26,7 +26,7 @@ export interface MissionDef {
   id: string; title: string; idea: string; brief: string;
   start: SiteId; yaw?: number; craft: AircraftId; kit: KitId[]; fuel?: number;
   weather: WeatherPlan; people: PersonDef[]; cargo?: CargoDef[]; fires?: FireDef[]; bucket?: boolean;
-  par: number; radio?: Radio[]; needs?: string;
+  par: number; gentle?: number; radio?: Radio[]; needs?: string;
 }
 export type PState = 'later' | 'hidden' | 'waiting' | 'walking' | 'onhook' | 'aboard' | 'safe' | 'dead';
 export interface Person { id: string; name: string; look: PersonDef['look']; p: V3; v: V3; home: V3; state: PState; by: 'land' | 'winch'; to: SiteId; cond: number; drain: number; fragile: boolean; hook: number; after: string; hidden: boolean; raft: boolean; cabin: boolean; area: { x: number; z: number; r: number } | null }
@@ -39,7 +39,7 @@ export interface Game {
   weather: Weather; wind: V3; dust: number; inCloud: number;
   damage: number; bumpWait: number; unloadWait: number; holdOff: number;
   target: string; status: 'fly' | 'done' | 'failed'; why: string; wantSnap: boolean; retries: number; flown: number;
-  events: GameEvent[]; endless: boolean; precise: boolean; dropHeld: boolean; doneWait: number;
+  events: GameEvent[]; endless: boolean; precise: boolean; low: boolean; dropHeld: boolean; doneWait: number;
 }
 const placeV = (w: World, at: Place): V3 => {
   if (typeof at === 'string') return siteV(w, at);
@@ -64,7 +64,7 @@ export function newGame(def: MissionDef, w: World, o: Setup = {}): Game {
     fires: (def.fires ?? []).map(f => ({ id: f.id, p: { x: f.x, y: w.terrain.height(f.x, f.z), z: f.z }, hp: 1 })),
     bucket: def.bucket ? { on: true, water: 0 } : null,
     weather: weatherAt(def.weather, 0), wind: v3(), dust: 0, inCloud: 0, damage: 0, bumpWait: 0, unloadWait: 0, holdOff: 0,
-    target: '', status: 'fly', why: '', wantSnap: true, retries: 0, flown: 0, events: [{ type: 'start' }], endless: false, precise: false, dropHeld: false, doneWait: 0,
+    target: '', status: 'fly', why: '', wantSnap: true, retries: 0, flown: 0, events: [{ type: 'start' }], endless: false, precise: false, low: true, dropHeld: false, doneWait: 0,
   };
 }
 const FUEL_SITES: SiteId[] = ['base', 'hut'];
@@ -73,6 +73,16 @@ export const aglOf = (g: Game, w: World) => Math.max(0, g.heli.p.y - w.surface(g
 export const aboard = (g: Game) => g.people.filter(p => p.state === 'aboard').length;
 export const seatsLeft = (g: Game) => AIRCRAFT[g.heli.type].seats - aboard(g);
 export const washFloor = (g: Game) => 11 * AIRCRAFT[g.heli.type].wash; // stay above this over people
+
+/** Fastest ground speed the assisted stick asks for. It drops when the line is out so hovering is precise,
+ *  and sits in between while carrying a load to somewhere far off. */
+export function assistTop(g: Game): number {
+  const h = g.heli; if (g.winch.len <= 3) return g.precise ? 6 : g.low ? 12 : 52;
+  const slung = g.cargo.find(c => c.state === 'hook');
+  if (slung) return g.precise || dist2(h.p, SITES[slung.to]) < 45 ? 4.5 : 26;
+  if (g.bucket?.water) return g.precise || g.fires.some(f => f.hp > 0 && dist2(f.p, h.p) < 45) ? 6 : 26;
+  return g.precise || g.people.some(p => p.state === 'waiting' && p.by === 'winch' && dist2(p.p, h.p) < 16) ? 4.5 : 7;
+}
 
 /** How far away someone can be noticed. */
 export function spotRange(g: Game, w: World, p: V3): number {
@@ -93,8 +103,9 @@ export function step(g: Game, w: World, inp: Input, plan: WeatherPlan) {
   const heavy = !!slung || !!g.bucket?.water;
   wi.load = (held ? 85 : 0) + (slung ? slung.kg : 0) + (g.bucket ? 25 + g.bucket.water * 380 : 0);
   const near = g.people.some(p => p.state === 'waiting' && p.by === 'winch' && dist2(p.p, h.p) < 16);
+  g.low = aglOf(g, w) < 15 && hypot2(h.v.x, h.v.z) < 9;
   const wasGrounded = h.grounded, vx = h.v.x, vz = h.v.z;
-  stepHeli(h, inp, g.wind, w, wi.pull, wi.len, g.precise || (near && wi.len > 3 && h.mode !== 'manual'), dt);
+  stepHeli(h, inp, g.wind, w, wi.pull, wi.len, g.precise || (near && wi.len > 3 && h.mode !== 'manual'), assistTop(g), dt);
   const b = collideHeli(h, w, dt); g.bumpWait -= dt;
   if (b.kind === 'hit') { g.damage += b.hurt; ev('hit', b.what, b.hurt, { ...h.p }); }
   if (!wasGrounded && h.grounded) ev('touchdown', undefined, hypot2(vx, vz));
@@ -119,7 +130,7 @@ export function step(g: Game, w: World, inp: Input, plan: WeatherPlan) {
       if (p.by !== 'winch' || p.state !== 'waiting') continue;
       const d = dist2(p.p, hook), dy = hook.y - p.p.y - 0.9, rel = hypot2(wi.hookV.x - p.v.x, wi.hookV.z - p.v.z);
       if (d < reachR && Math.abs(dy) < 5) reach = p.p;
-      if (d < 2.4 && dy > -1.6 && dy < 2.4 && rel < 3) {
+      if (d < 2.4 && dy > -2.6 && dy < 2.6 && rel < 3) {
         if (seatsLeft(g) <= 0) { if (g.bumpWait <= 0) { ev('full'); g.bumpWait = 4; } }
         else { p.hook += dt / 2; if (p.hook >= 1) { p.state = 'onhook'; p.hook = 0; ev('hooked', p.id); } }
       } else p.hook = Math.max(0, p.hook - dt * 0.5);
@@ -155,7 +166,7 @@ export function step(g: Game, w: World, inp: Input, plan: WeatherPlan) {
     const over = w.isLake(hk.x, hk.z);
     if (over && hk.y < LAKE.level + 1.3 && g.bucket.water < 1 && wi.len > 4) { g.bucket.water = Math.min(1, g.bucket.water + dt / 1.8); if (g.bucket.water === 1) ev('filled'); }
     if (inp.drop && !g.dropHeld && g.bucket.water > 0.1) {
-      const gy = w.surface(hk.x, hk.z), hgt = Math.max(0, hk.y - gy), fall = Math.sqrt((2 * hgt) / G9), lx = hk.x + wi.hookV.x * fall * 0.7 + g.wind.x * fall * 0.15, lz = hk.z + wi.hookV.z * fall * 0.7 + g.wind.z * fall * 0.15, rad = 11 + hgt * 0.18;
+      const gy = w.surface(hk.x, hk.z), hgt = Math.max(0, hk.y - gy), fall = Math.sqrt((2 * hgt) / G9), lx = hk.x + wi.hookV.x * fall * 0.7 + g.wind.x * fall * 0.15, lz = hk.z + wi.hookV.z * fall * 0.7 + g.wind.z * fall * 0.15, rad = 14 + hgt * 0.18;
       ev('water', undefined, g.bucket.water, { x: lx, y: gy, z: lz });
       for (const f of g.fires) { const d = hypot2(f.p.x - lx, f.p.z - lz); if (f.hp > 0 && d < rad) { f.hp -= g.bucket.water * clamp(1.35 - d / rad - hgt / 130, 0, 1.1); if (f.hp <= 0.05) { f.hp = 0; g.wantSnap = true; ev('fireout', f.id); } } }
       g.bucket.water = 0;
@@ -173,7 +184,7 @@ export function step(g: Game, w: World, inp: Input, plan: WeatherPlan) {
     if (p.state === 'later') { if (jobDone(g, p.after)) { p.state = p.hidden ? 'hidden' : 'waiting'; ev('appear', p.id); } continue; }
     if (p.state === 'safe' || p.state === 'dead') continue;
     if (p.state !== 'aboard') p.cond -= p.drain * dt; else p.cond -= p.drain * 0.35 * dt;
-    if (p.fragile && p.state === 'aboard' && h.g > 3.2) p.cond -= (h.g - 3.2) * 1.4 * dt;
+    if (p.fragile && p.state === 'aboard' && h.g > 5.4) p.cond -= Math.min(0.9, (h.g - 5.4) * 0.25) * dt;
     if (p.state === 'hidden' && g.steps % 20 === 0) { const d = dist3(h.p, p.p); if (d < spotRange(g, w, p.p) && (d < 60 || sees(w, h.p, p.p))) { p.state = 'waiting'; ev('spotted', p.id); g.target = p.id; } }
     if (p.state === 'waiting' || p.state === 'hidden') {
       const d = dist2(p.p, h.p), up = h.p.y - p.p.y;
@@ -214,7 +225,7 @@ export function goalOf(g: Game, w: World): Goal {
   const slung = g.cargo.find(c => c.state === 'hook'); if (slung) return { ...pad(slung.to), kind: 'place', name: SITES[slung.to].name };
   const held = g.people.find(p => p.state === 'onhook'); if (held) return { kind: 'winch', id: held.id, p: held.p, r: 3, name: held.name };
   const live = g.fires.filter(f => f.hp > 0);
-  if (g.bucket && live.length) { if (g.bucket.water > 0.5) { const f = near(live, h.p); return { kind: 'fire', id: f.id, p: f.p, r: 11, name: 'Fire' }; } return { kind: 'water', id: 'lake', p: { x: -1080, y: LAKE.level, z: 640 }, r: 60, name: 'Fill at the lake' }; }
+  if (g.bucket && live.length) { if (g.bucket.water > 0.5) { const f = near(live, h.p); return { kind: 'fire', id: f.id, p: f.p, r: 11, name: 'Fire' }; } return { kind: 'water', id: 'lake', p: { x: -1330, y: LAKE.level, z: 640 }, r: 60, name: 'Fill at the lake' }; }
   const team = g.people.find(p => p.state === 'aboard' && p.look === 'team'); if (team) return pad(team.to);
   const open = g.people.filter(p => p.state === 'waiting' || p.state === 'hidden' || p.state === 'walking'), loads = g.cargo.filter(c => c.state === 'ready' || c.state === 'falling');
   if (open.length && seatsLeft(g) > 0) {
@@ -237,7 +248,7 @@ export interface Score { stars: number; gentle: boolean; swift: boolean; care: n
 export const GENTLE = 80;
 export function scoreOf(g: Game, def: MissionDef): Score {
   const all = [...g.people.map(p => p.cond), ...g.cargo.map(c => c.cond)], care = all.length ? Math.min(...all) : 100;
-  const gentle = care >= GENTLE && g.damage < 15, swift = g.t <= def.par;
+  const gentle = care >= (def.gentle ?? GENTLE) && g.damage < 15, swift = g.t <= def.par;
   return { stars: g.status === 'done' ? 1 + +gentle + +swift : 0, gentle, swift, care, time: g.t, damage: g.damage };
 }
 

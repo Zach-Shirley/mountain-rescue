@@ -9,13 +9,13 @@ export interface WeatherPlan {
   snow: [number, number]; // 0..1
   rain?: [number, number];
   haze: [number, number]; // how far you can see, m
-  over: number;
+  over: number; t0?: number;
   freezing?: boolean;
   hour: number; // 0..24, sets the sun
 }
 export interface Weather { wind: number; wx: number; wz: number; gust: number; cloud: number; snow: number; rain: number; haze: number; freezing: boolean; hour: number }
 export function weatherAt(p: WeatherPlan, t: number): Weather {
-  const k = smooth(0, 1, clamp(t / Math.max(1, p.over), 0, 1)), a = (p.from * Math.PI) / 180, w = lerp(p.wind[0], p.wind[1], k);
+  const k = smooth(0, 1, clamp((t - (p.t0 ?? 0)) / Math.max(1, p.over), 0, 1)), a = (p.from * Math.PI) / 180, w = lerp(p.wind[0], p.wind[1], k);
   const rain = p.rain ?? [0, 0];
   return { wind: w, wx: -Math.sin(a) * w, wz: Math.cos(a) * w, gust: p.gust, cloud: lerp(p.cloud[0], p.cloud[1], k), snow: lerp(p.snow[0], p.snow[1], k), rain: lerp(rain[0], rain[1], k), haze: lerp(p.haze[0], p.haze[1], k), freezing: !!p.freezing, hour: p.hour };
 }

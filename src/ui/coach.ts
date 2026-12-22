@@ -22,7 +22,7 @@ export function coach(g: Game, w: World, k: (n: string) => string): { text: stri
     const up = h.p.y - goal.p.y, lo = washFloor(g) + 2, hi = cableMax(h) - 2, hk = hookPos(g.winch);
     if (up < lo) return { text: `Too low: your rotor wash is hitting them. Climb with ${k('up')} to about ${Math.round(lo + 6)} m above.`, warn: true };
     if (up > hi) return { text: `Too high for the line. Come down with ${k('down')}.` };
-    if (d > 9 || sp > 4) return { text: sp > 9 ? `Slow down: let go of ${k('fwd')}.` : `Get right above them with small taps on ${k('move')}. The dial at the lower right shows where they are.` };
+    if (d > 9 || sp > 4) return { text: sp > 9 ? `Slow down: let go of ${k('fwd')}.` : `Get right above them with small taps on ${k('move')}. The round dial shows where they are.` };
     const gap = hk.y - goal.p.y - 0.9; if (gap > 2.4) return { text: `Hold ${k('lower')} to send the hook down. ${Math.round(gap)} m to go.` }; if (gap < -2.4) return { text: `Hook is too low. Reel in a little with ${k('reel')}.` };
     return { text: 'Hook is there. Hold still over the ring while they clip on.' };
   }
@@ -32,7 +32,7 @@ export function coach(g: Game, w: World, k: (n: string) => string): { text: stri
   if (goal.kind === 'water' && d < 90) return { text: g.winch.len < 12 ? `Hover over the water and hold ${k('lower')} to lower the bucket.` : `Lower the bucket into the lake with ${k('lower')} or come down with ${k('down')}.` };
   if (goal.kind === 'fire' && d < 70) return { text: d > 11 ? 'Line the bucket up over the flames.' : `Drop the water with ${k('drop')}.` };
   if (goal.kind === 'search' && d < goal.r * 1.2) return { text: `Search the circled area. Fly slowly, and stay under ${h.kit.includes('thermal') ? 400 : 200} m above the ground.` };
-  if ((goal.kind === 'land' || goal.kind === 'deliver' || goal.kind === 'home') && d < 70) { const near = goal.kind === 'land' ? 34 : goal.r; if (d > near) return { text: sp > 12 ? `Slow down: let go of ${k('fwd')}.` : `Move over the marker with ${k('move')}.` }; if (sp > 6) return { text: 'Let go of the stick and let it settle.' }; return { text: `${goal.kind === 'land' ? 'Land beside them' : 'Land on the pad'}: hold ${k('down')}${agl < 8 ? ' gently' : ''}.` }; }
+  if ((goal.kind === 'land' || goal.kind === 'deliver' || goal.kind === 'home') && d < 70) { const near = goal.kind === 'land' ? 34 : goal.r; if (d > near) return { text: sp > 12 ? `Slow down: let go of ${k('fwd')}.` : `Move over the marker with ${k('move')}.` }; if (sp > 6) return { text: 'Let go of the controls and let it settle.' }; return { text: `${goal.kind === 'land' ? 'Land beside them' : 'Land on the pad'}: hold ${k('down')}${agl < 8 ? ' gently' : ''}.` }; }
   if (agl < 14) return { text: `Keep holding ${k('up')} until you are clear of the ground.` };
   if (off > 0.6 && d > 80) return { text: `Turn toward the marker with ${k('turn')}.` };
   if (d < 260 && sp > 24) return { text: `Close now. Let go of ${k('fwd')} to slow down.` };

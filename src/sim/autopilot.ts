@@ -41,7 +41,7 @@ export function route(w: World, from: V3, to: V3, ceil: number): { x: number; z:
 export class Pilot {
   hands: Hands; w: World; r: () => number;
   private key = new KeyStick(); private next = 0; private queue: { t: number; i: Input }[] = [];
-  private raw: Input = { pitch: 0, roll: 0, yaw: 0, climb: 0, winch: 0, drop: false }; private cur: Input = { ...this.raw };
+  /** What it is pressing right now. */ raw: Input = { pitch: 0, roll: 0, yaw: 0, climb: 0, winch: 0, drop: false }; private cur: Input = { ...this.raw };
   private path: { x: number; z: number }[] = []; private pathFor = ''; private pathAt = -99; private seed: number; private spot: V3 | null = null; private spotFor = ''; private refuel = false; private lean = { x: 0, z: 0 }; private sweep = 0; private high = 0;
   note = '';
   constructor(w: World, hands: Hands, seed = 1) { this.w = w; this.hands = hands; this.seed = seed; this.r = rng(seed * 7919 + 13); }

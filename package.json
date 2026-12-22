@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "bake": "node tools/bake-terrain.ts",
     "test": "node tools/run-tests.ts",
-    "missions": "node tools/run-missions.ts"
+    "missions": "node tools/run-missions.ts",
+    "test:browser": "node tests/browser.ts"
   },
   "dependencies": {
     "three": "^0.188.0"

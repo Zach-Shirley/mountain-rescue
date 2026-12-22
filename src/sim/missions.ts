@@ -105,9 +105,9 @@ export const MISSIONS: MissionDef[] = [
   },
   {
     id: 'longnight', title: 'The Long Night', idea: 'Everything at once',
-    brief: 'The storm has hit and every phone is ringing. A capsized boat, a climber on West Horn, and a family stuck in the upper valley. Decide the order, watch your fuel, and bring them all home.',
-    start: 'base', yaw: -40, craft: 'heron', kit: ['light', 'tagline', 'antiice'], weather: sky({ hour: 23.5, wind: [10, 14], from: 290, gust: 0.42, cloud: [1250, 1000], snow: [0.2, 0.7], haze: [4200, 1800], over: 480, freezing: true }),
-    people: [{ id: 'ruth', name: 'Ruth', look: 'swimmer', at: { x: -1700, z: 640 }, by: 'winch', raft: true, drain: 0.1 }, { id: 'eli', name: 'Eli', look: 'swimmer', at: { x: -1700, z: 700 }, by: 'winch', raft: true, drain: 0.1 }, { id: 'max', name: 'Max', look: 'climber', at: 'hornLedge', by: 'winch', drain: 0.06 }, { id: 'hana', name: 'Hana', look: 'hiker', at: { x: -2478, z: -1146 }, by: 'land', drain: 0.03 }, { id: 'teo', name: 'Teo', look: 'hiker', at: { x: -2482, z: -1149 }, by: 'land', drain: 0.03 }], par: 480, gentle: 70,
+    brief: 'The storm has hit and every phone is ringing. A capsized boat, a climber on West Horn, a couple stuck in the upper valley and a forester in Pine Bank. Six people and five seats, so you will need two trips. Decide the order, watch your fuel, and bring them all home.',
+    start: 'base', yaw: -40, craft: 'heron', kit: ['light', 'tank', 'antiice'], weather: sky({ hour: 23.5, wind: [10, 14], from: 290, gust: 0.42, cloud: [1250, 1000], snow: [0.2, 0.7], haze: [4200, 1800], over: 480, freezing: true }),
+    people: [{ id: 'ruth', name: 'Ruth', look: 'swimmer', at: { x: -1700, z: 640 }, by: 'winch', raft: true, drain: 0.1 }, { id: 'eli', name: 'Eli', look: 'swimmer', at: { x: -1700, z: 700 }, by: 'winch', raft: true, drain: 0.1 }, { id: 'max', name: 'Max', look: 'climber', at: 'hornLedge', by: 'winch', drain: 0.06 }, { id: 'hana', name: 'Hana', look: 'hiker', at: { x: -2478, z: -1146 }, by: 'land', drain: 0.045 }, { id: 'teo', name: 'Teo', look: 'hiker', at: { x: -2482, z: -1149 }, by: 'land', drain: 0.045 }, { id: 'ines', name: 'Ines', look: 'worker', at: 'forestC', by: 'winch', drain: 0.045 }], par: 920, gentle: 60,
     radio: [{ on: 'start', who: 'Control', text: 'You are all we have tonight. The boat is worst off.' }, { on: 'done', who: 'Control', text: 'All home. Put the kettle on, Rescue One.' }],
   },
 ];

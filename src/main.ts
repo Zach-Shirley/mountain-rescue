@@ -14,6 +14,7 @@ import { coach } from './ui/coach.ts';
 import { Hud, clock, el } from './ui/hud.ts';
 import { Controls } from './ui/input.ts';
 import { Sound } from './ui/audio.ts';
+import { onReturn } from './ui/back.ts';
 import { doneOf, load, record, starsOf, store, unlocked, wipe, type Best } from './ui/save.ts';
 
 const ui = document.getElementById('ui')!,
@@ -139,8 +140,11 @@ function go() {
   (document.activeElement as HTMLElement)?.blur();
   clk.left = 0;
 }
+/** The game paused because the player went to another window. */
+let away = false;
 function pause() {
   if (state !== 'fly') return;
+  away = false;
   state = 'pause';
   ctl.playing = false;
   sound.run(false);
@@ -857,9 +861,16 @@ canvas.addEventListener('pointermove', (e) => {
 });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('resize', () => stage?.resize());
+const leave = () => {
+  if (state !== 'fly') return;
+  pause();
+  away = true;
+};
+addEventListener('blur', leave);
+onReturn(() => away && state === 'pause' && !over, go);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
-    pause();
+    leave();
     sound.run(false);
   } else last = 0;
 });

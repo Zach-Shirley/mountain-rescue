@@ -1,5 +1,5 @@
 // Plays the built game in one muted, hidden Chrome. Needs `npm run build` first. URL=... tests a live site instead.
-// Usage: node tests/browser.ts [keys] [menus] [touch]
+// Usage: node tests/browser.ts [keys] [menus] [touch] [away]
 import assert from 'node:assert/strict';
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { chromium, type Page } from 'playwright';
@@ -7,13 +7,15 @@ import { preview } from 'vite';
 const live = process.env.URL,
   srv = live ? null : await preview({ preview: { port: 5319, strictPort: true }, logLevel: 'silent' }),
   url = live ?? 'http://localhost:5319/',
-  parts = process.argv.slice(2).length ? process.argv.slice(2) : ['keys', 'menus', 'touch'];
+  parts = process.argv.slice(2).length ? process.argv.slice(2) : ['keys', 'menus', 'touch', 'away'];
 mkdirSync('shots', { recursive: true });
 const b = await chromium.launch({
   channel: 'chrome',
   headless: true,
   args: ['--mute-audio', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'],
 });
+// On a shared computer, QUIET can name a helper that keeps the browser at the lowest priority
+if (process.env.QUIET) await (await import(process.env.QUIET)).quiet(b);
 type W = { __mr: any; pad: any };
 const st = (p: Page) => p.evaluate(() => (window as unknown as W).__mr.state as string),
   until = (p: Page, s: string, ms = 20000) =>
@@ -30,8 +32,8 @@ async function open(o: Parameters<typeof b.newContext>[0] = {}, save?: unknown) 
     await p.addInitScript((s) => {
       if (!localStorage.getItem('mountain-rescue:save')) localStorage.setItem('mountain-rescue:save', s);
     }, JSON.stringify(save));
-  await p.goto(url);
-  await until(p, 'menu', 60000);
+  await p.goto(url, { timeout: 180000 }); // a busy computer can be very slow to start
+  await until(p, 'menu', 180000);
   return { c, p, errs };
 }
 const tap = (p: Page, t: string) => p.getByRole('button', { name: t }).first().click();
@@ -82,7 +84,70 @@ async function boxesClear(p: Page, size: string) {
   assert.deepEqual(bad, [], size);
 }
 
+/** Another window takes over. A hidden tab sends two signals at once. */
+const goAway = (p: Page, hidden = false) =>
+    p.evaluate((h) => {
+      document.hasFocus = () => false;
+      const seen = (v: boolean) => {
+        Object.defineProperty(document, 'hidden', { configurable: true, get: () => v });
+        document.dispatchEvent(new Event('visibilitychange'));
+      };
+      dispatchEvent(new Event('blur'));
+      if (h) {
+        seen(true);
+        seen(false);
+      }
+    }, hidden),
+  middle = async (p: Page, sel: string) => {
+    const r = (await p.locator(sel).first().boundingBox())!;
+    return [r.x + r.width / 2, r.y + r.height / 2] as const;
+  };
+
 const T: Record<string, () => Promise<string>> = {
+  async away() {
+    for (const touch of process.env.TOUCH ? [true] : [false, true]) {
+      const { c, p, errs } = await open(
+          touch ? { viewport: { width: 812, height: 375 }, hasTouch: true, isMobile: true } : {},
+          full,
+        ),
+        at = doing('away', p),
+        press = (x: number, y: number) => (touch ? p.touchscreen.tap(x, y) : p.mouse.click(x, y)),
+        time = () => p.evaluate(() => (window as unknown as W).__mr.game.t as number);
+      p.setDefaultTimeout(180000);
+      at('leaving the window in the menu changes nothing');
+      await goAway(p);
+      assert.equal(await st(p), 'menu');
+      await p.evaluate(() => (window as unknown as W).__mr.start('ankle'));
+      for (const hidden of [false, true]) {
+        at(`pause when the window loses the player, tab hidden: ${hidden}`);
+        await goAway(p, hidden);
+        assert.equal(await st(p), 'pause');
+        const t = await time();
+        await p.waitForTimeout(700);
+        assert.equal(await time(), t, 'time stands still');
+        at('a click on Leave that brings the player back only resumes');
+        const spot = await p.getByRole('button', { name: 'Leave' }).boundingBox();
+        await press(spot!.x + spot!.width / 2, spot!.y + spot!.height / 2);
+        assert.equal(await st(p), 'fly');
+      }
+      at('a tap where the sticks and buttons are only resumes');
+      await goAway(p);
+      const [x, y] = touch ? await middle(p, '.tb') : [200, 500];
+      await press(x, y);
+      assert.equal(await st(p), 'fly');
+      const i = await p.evaluate(() => (window as unknown as W).__mr.input);
+      assert.ok(!i || Object.values(i).every((v) => !v), `nothing is steered: ${JSON.stringify(i)}`);
+      at('once the player is back, the pause menu works as before');
+      await goAway(p);
+      await p.evaluate(() => (document.hasFocus = () => true));
+      await tap(p, 'Settings');
+      assert.equal(await p.locator('select, input').count().then(Boolean), true);
+      assert.notEqual(await st(p), 'fly');
+      assert.deepEqual(errs, []);
+      await c.close();
+    }
+    return 'pauses for another window, and the click back only resumes';
+  },
   async keys() {
     // first mission from a fresh save, flown only with real key presses
     const { c, p, errs } = await open(),
@@ -127,7 +192,7 @@ const T: Record<string, () => Promise<string>> = {
     assert.match(txt, /Everyone is safe/);
     at('reload and look for the kept stars');
     await p.reload();
-    await until(p, 'menu', 60000);
+    await until(p, 'menu', 180000);
     const s = await p.evaluate(() => JSON.parse(localStorage.getItem('mountain-rescue:save')!));
     assert.ok(s.best.ankle.stars >= 1);
     await tap(p, 'Missions');

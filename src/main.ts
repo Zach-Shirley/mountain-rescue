@@ -23,11 +23,12 @@ const ui = document.getElementById('ui')!,
   sound = new Sound(),
   ctl = new Controls(),
   hud = new Hud();
+type State = 'load' | 'menu' | 'fly' | 'pause' | 'end' | 'lost';
 let world: World,
   stage: Stage,
   game: Game,
   def: MissionDef = MISSIONS[0],
-  state: 'load' | 'menu' | 'fly' | 'pause' | 'end' | 'lost' = 'load',
+  state: State = 'load',
   screen: HTMLElement | null = null,
   snap = '',
   shift: Shift | null = null,
@@ -165,7 +166,10 @@ function pause() {
       over = true;
       settings(unpage);
     }),
-    btn('Leave', () => home()),
+    btn('Leave', () => {
+      bankShift();
+      home();
+    }),
   );
   m.append(a);
   focusFirst();
@@ -232,6 +236,14 @@ function oneStep(inp: Input) {
   const s = takeSnap(game, world);
   if (s && !shift && !free) snap = s;
 }
+/** Saves the call-out score if it is the best yet. */
+function bankShift() {
+  if (!shift) return false;
+  const hi = shift.score > save.shift.score;
+  if (hi) save.shift = { score: shift.score, saved: shift.saved };
+  store(save);
+  return hi;
+}
 function finish() {
   if (state === 'end') return;
   state = 'end';
@@ -239,9 +251,7 @@ function finish() {
   ctl.playing = false;
   if (shift) {
     const s = shift,
-      hi = s.score > save.shift.score;
-    if (hi) save.shift = { score: s.score, saved: s.saved };
-    store(save);
+      hi = bankShift();
     const m = modal(
         `<h2>Shift over</h2><p>${game.why || (s.lost >= 3 ? 'Three people were lost.' : 'You called it a night.')}</p><div class="big">${s.score}</div><p>${s.saved} saved, ${s.lost} lost. ${hi ? 'Your best shift yet.' : `Best: ${save.shift.score}.`}</p>`,
       ),
@@ -431,7 +441,7 @@ function pickers(box: HTMLElement, st: { craft: AircraftId; kit: KitId[] }, loan
             ok ? c.name : `${c.name} (${c.unlock} stars)`,
             () => {
               st.craft = c.id;
-              st.kit = st.kit.slice(0, c.slots);
+              st.kit = [...fitted, ...st.kit.filter((x) => !fitted.includes(x)).slice(0, c.slots)];
               draw();
             },
             c.id === st.craft ? 'on' : '',
@@ -874,9 +884,11 @@ document.addEventListener('visibilitychange', () => {
     sound.run(false);
   } else last = 0;
 });
+/** What was on when the graphics went, kept if they go again before Resume. */
+let was: State = 'menu';
 canvas.addEventListener('webglcontextlost', (e) => {
   e.preventDefault();
-  const was = state;
+  if (state !== 'lost') was = state;
   stage.setLost(true);
   if (state === 'fly') sound.run(false);
   state = 'lost';
@@ -888,6 +900,7 @@ canvas.addEventListener('webglcontextlost', (e) => {
       () => {
         stage.setLost(false);
         if (was === 'fly') go();
+        else if (was === 'pause' || over) unpage();
         else home();
       },
       'main',

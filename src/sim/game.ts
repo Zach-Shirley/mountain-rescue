@@ -615,6 +615,19 @@ export function step(g: Game, w: World, inp: Input, plan: WeatherPlan) {
     g.why = h.dead;
     ev('crash', undefined, 0, { ...h.p });
   }
+  // Down with dry tanks and nobody left to set down here: there is no way to carry on
+  if (
+    g.status === 'fly' &&
+    !g.endless &&
+    h.fuel <= 0 &&
+    h.settled > 5 &&
+    !(pad && FUEL_SITES.includes(pad)) &&
+    !allDone(g) &&
+    !g.people.some((p) => p.state === 'aboard' && p.to === pad)
+  ) {
+    g.status = 'failed';
+    g.why = 'You ran out of fuel.';
+  }
   if (g.status === 'fly' && !g.endless && allDone(g)) {
     g.doneWait += dt;
     if (g.doneWait > 1.2) {
